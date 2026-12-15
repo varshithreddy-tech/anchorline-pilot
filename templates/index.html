@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block content %}
+<h1>Anchorline Capital — news-driven paper-trading pilot</h1>
+<p class="muted">An autonomous system that reads public company news, trades a $100,000 Alpaca <b>paper</b> account under the committee's rules, and explains every trade.</p>
+<div class="grid">
+<div class="card"><h2><a href="/karthik">Karthik's view</a></h2><p>Every trade with its reason and news link, sources, rules, emails, costs.</p></div>
+<div class="card"><h2><a href="/anand">Mr Anand's summary</a></h2><p>One screen: value, return vs SPY, win rate, why no single bet can sink the portfolio.</p></div>
+<div class="card"><h2><a href="/family/{{ families[0].id }}">A client family's view</a></h2><p>Example: the {{ families[0].name }}'s share. Other families: <br>
+{% for f in families[1:] %}<a href="/family/{{ f.id }}">{{ f.name.split()[0] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p></div>
+<div class="card"><h2><a href="/candidates">Candidates</a></h2><p>Every news item scored and exactly why it did or did not become a trade.</p></div>
+</div>{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block title %}Karthik — Anchorline pilot{% endblock %}{% block content %}
+<h1>Karthik — full picture</h1>
+<div class="warn">{{ caveat }}</div>
+{% if failing %}<div class="warn" style="margin-top:8px"><b>Sources currently failing:</b> {% for f in failing %}{{ f.key }} ({{ f.last_error[:90] }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+<div class="grid">
+<div class="card kpi"><b>{{ pf.equity|money }}</b><span>Equity (cash {{ pf.cash|money }})</span></div>
+<div class="card kpi"><b class="{{ 'good' if pf.ret>=0 else 'bad' }}">{{ pf.ret|pct }}</b><span>Return since start · SPY {{ pf.spy_ret|pct }}</span></div>
+<div class="card kpi"><b>{{ done }} / {{ target }}</b><span>Completed trades (goal ≥ {{ target }})</span></div>
+<div class="card kpi"><b>v{{ ver }}</b><span>Rules version · pilot {{ pilot[0] or '?' }} → {{ pilot[1] or '?' }}</span></div>
+</div>
+<h2>Equity curve vs SPY</h2><div class="card">{{ chart|safe }}</div>
+<h2>Open &amp; queued positions</h2><div class="tw"><table><tr><th>Ticker</th><th>Status</th><th>Shares</th><th>Entry</th><th>Stop</th><th>Target</th><th>Bought</th><th>Why</th></tr>
+{% for t in open_trades %}<tr><td><b>{{ t.ticker }}</b></td><td>{{ t.status }}</td><td>{{ t.shares }}</td><td>{{ t.entry_price or t.plan_price }}</td><td>{{ t.stop }}</td><td>{{ t.target }}</td><td>{{ t.buy_date or t.queued_date }}</td><td>{{ t.reason }}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No open positions.</td></tr>{% endfor %}</table></div>
+<h2>Trade journal</h2><div class="tw"><table><tr><th>#</th><th>Ticker</th><th>Buy</th><th>Sell</th><th>Result</th><th>Reason &amp; news</th><th>Score breakdown</th><th>Alpaca orders</th></tr>
+{% for t in trades %}<tr><td>{{ t.id }}</td><td><b>{{ t.ticker }}</b><br><span class="tag">{{ t.status }}</span></td>
+<td>{{ t.shares }} sh @ {{ t.entry_price or t.plan_price }}<br>{{ t.buy_date or t.queued_date }}<br>stop {{ t.stop }} / target {{ t.target }}</td>
+<td>{% if t.exit_price %}@ {{ t.exit_price }}<br><b>{{ t.exit_reason }}</b><br>{{ t.closed_at|dt }}{% endif %}</td>
+<td>{% if t.return_pct is not none %}<span class="{{ 'good' if t.return_pct>=0 else 'bad' }}">{{ t.return_pct|pct }}</span><br>{{ t.pnl|money }}<br><span class="muted">SPY {{ t.spy_return_pct|pct }}</span>{% endif %}</td>
+<td>{{ t.reason }}<br><a href="{{ t.news_url }}" target="_blank" rel="noopener">news link</a>{% if t.exit_note or t.exits_replaced %}<br><span class="muted">{{ t.exit_note }} {{ t.exits_replaced }}</span>{% endif %}</td>
+<td>score {{ '%.2f'|format(t.score) }}<br>{% if t.breakdown %}materiality {{ t.breakdown.materiality }} × trust {{ '%.2f'|format(t.breakdown.trust) }} × freshness {{ t.breakdown.freshness }}<br>size {{ t.breakdown.size_pct }}%{% endif %}</td>
+<td class="muted" style="font-size:11px">buy {{ t.buy_order_id }}<br>sell {{ t.sell_order_id }}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No trades yet.</td></tr>{% endfor %}</table></div>
+<p>Scored news and rejection reasons: <a href="/candidates">/candidates</a></p>
+<h2>Sources</h2><div class="tw"><table><tr><th>Source</th><th>Tier</th><th>Trust</th><th>Trades</th><th>Hit rate</th><th>Status</th><th>Note</th></tr>
+{% for x in sources %}<tr><td>{{ x.name }}</td><td>{{ x.tier }}</td><td>{{ '%.2f'|format(x.trust) }} <span class="muted">(start {{ '%.2f'|format(x.start_trust) }})</span></td><td>{{ x.trades }}</td>
+<td>{% if x.trades %}{{ '%.0f'|format(x.wins/x.trades*100) }}%{% else %}-{% endif %}</td>
+<td>{% if x.muted %}<span class="tag mute">MUTED</span> {% endif %}{{ x.last_status }}{% if x.last_error %}<br><span class="muted">{{ x.last_error[:80] }}</span>{% endif %}</td><td class="muted">{{ x.note }}</td></tr>{% endfor %}</table></div>
+{% if trust_changes %}<details><summary>Trust changes ({{ trust_changes|length }})</summary><div class="tw"><table><tr><th>When</th><th>Source</th><th>Old → new</th><th>Caused by</th></tr>
+{% for c in trust_changes %}<tr><td>{{ c.created_at|dt }}</td><td>{{ c.source.name }}</td><td>{{ '%.2f'|format(c.old) }} → {{ '%.2f'|format(c.new) }}</td><td>{{ c.note }}</td></tr>{% endfor %}</table></div></details>{% endif %}
+<h2>Rules history</h2><div class="tw"><table><tr><th>Version</th><th>When</th><th>Source</th><th>Changed</th></tr>
+{% for r in settings_history %}<tr><td>v{{ r.version }}</td><td>{{ r.created_at|dt }}</td><td>{{ r.source }}</td><td>{% for k in r.changed_keys %}{{ k }} = {{ r.values[k] }}; {% else %}{{ r.note }}{% endfor %}</td></tr>{% endfor %}</table></div>
+<details><summary>Current rule values (v{{ ver }})</summary><pre>{{ cur|tojson(indent=2) }}</pre></details>
+<h2>Emails received and how handled</h2><div class="tw"><table><tr><th>When</th><th>From</th><th>Subject</th><th>Handling</th></tr>
+{% for e in emails %}<tr><td>{{ e.received_at|dt }}</td><td>{{ e.sender }}</td><td>{{ e.subject[:80] }}</td><td><span class="tag {{ 'mute' if e.status=='IGNORED_UNTRUSTED' }}">{{ e.status }}</span> {{ e.handling }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">No emails yet.</td></tr>{% endfor %}</table></div>
+<h2>Cost of running, per day</h2><div class="tw"><table><tr><th>Day</th><th>AI calls</th><th>Tokens in</th><th>Tokens out</th><th>AI cost</th><th>Hosting</th><th>Total</th></tr>
+{% for c in costs %}<tr><td>{{ c.day }}</td><td>{{ c.calls }}</td><td>{{ c.tin }}</td><td>{{ c.tout }}</td><td>${{ '%.4f'|format(c.llm) }}</td><td>${{ '%.2f'|format(c.hosting) }}</td><td>${{ '%.4f'|format(c.total) }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No AI calls yet.</td></tr>{% endfor %}</table></div>
+<h2>Sent reports</h2>{% for r in reports %}<details class="card"><summary>{{ r.subject }} — to {{ r.to }} — {{ 'sent' if r.sent else 'NOT SENT ' + r.error }}</summary><pre>{{ r.body }}</pre></details>
+{% else %}<p class="muted">No reports yet.</p>{% endfor %}
+<h2>Run log</h2><div class="tw"><table><tr><th>Started</th><th>Job</th><th>Status</th><th>Detail</th></tr>
+{% for r in runs %}<tr><td>{{ r.started_at|dt }}</td><td>{{ r.job }}</td><td>{{ r.status }}</td><td class="muted" style="font-size:12px">{{ r.detail|tojson|truncate(260) }}</td></tr>{% endfor %}</table></div>
+{% endblock %}

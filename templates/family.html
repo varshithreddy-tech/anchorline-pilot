@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}{{ fam.name }} — Anchorline pilot{% endblock %}{% block content %}
+<h1>{{ fam.name }}</h1>
+<p class="warn">Stakes shown are illustrative sample numbers, not real client data. {{ note }}</p>
+<div class="grid">
+<div class="card kpi"><b>{{ stake }}%</b><span>Share of the portfolio</span></div>
+<div class="card kpi"><b>{{ value|money }}</b><span>Current value of your share</span></div>
+<div class="card kpi"><b class="{{ 'good' if ret>=0 else 'bad' }}">{{ ret|pct }}</b><span>Return since start ({{ profit|money }})</span></div>
+</div>
+<h2>Your share over time</h2><div class="card">{{ chart|safe }}</div>
+<h2>Recent trades in plain English</h2>
+<div class="card">{% if lines %}<ul>{% for l in lines %}<li>{{ l }}</li>{% endfor %}</ul>{% else %}<p class="muted">No trades yet. The system only trades when a specific company news event passes the committee's rules.</p>{% endif %}</div>
+<p class="muted">Paper trading, no real money. <a href="/">All views</a></p>
+{% endblock %}

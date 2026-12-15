@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+KEYS.txt
+__pycache__/
+*.pyc
+.venv/
+.vercel/
+.pytest_cache/

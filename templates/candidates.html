@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Candidates — Anchorline pilot{% endblock %}{% block content %}
+<h1>Every news item the system scored</h1>
+<form method="get" class="card">Date <select name="day"><option value="">all</option>{% for d in days %}<option {{ 'selected' if d==sel_day }}>{{ d }}</option>{% endfor %}</select>
+Decision <select name="decision"><option value="">all</option>{% for d in decisions %}<option {{ 'selected' if d==sel_dec }}>{{ d }}</option>{% endfor %}</select> <button>Filter</button></form>
+<h2>Daily counts: items read → candidates scored → traded</h2>
+<div class="tw"><table><tr><th>Day</th><th>Read</th><th>Candidates</th><th>Traded</th></tr>
+{% for d in daily %}<tr><td>{{ d.day }}</td><td>{{ d.read }}</td><td>{{ d.cands }}</td><td>{{ d.traded }}</td></tr>{% endfor %}</table></div>
+<h2>Candidates (newest first)</h2>
+<div class="tw"><table><tr><th>Time</th><th>Source</th><th>Ticker</th><th>Headline</th><th>Event</th><th>AI form</th><th>Trust</th><th>Fresh</th><th>Score</th><th>Decision</th></tr>
+{% for c in rows %}<tr><td>{{ c.created_at|dt }}</td><td>{{ c.news.source.name }}</td><td><b>{{ c.ticker }}</b></td>
+<td><a href="{{ c.news.url }}" target="_blank" rel="noopener">{{ c.news.title[:140] }}</a></td><td>{{ c.form.event_type or '' }}</td>
+<td>{% if c.form %}new: {{ c.form.is_new_information }}, fact: {{ c.form.is_fact_not_opinion }}, {{ c.form.direction }}, materiality {{ c.form.materiality }}<br><span class="muted">{{ c.form.reason }}</span>{% endif %}</td>
+<td>{{ '%.2f'|format(c.trust) }}</td><td>{{ c.freshness }}</td><td>{{ '%.2f'|format(c.score) }}</td>
+<td><span class="tag {{ 'traded' if c.decision=='TRADED' }}">{{ c.decision }}</span><br><span class="muted">{{ c.detail }}</span></td></tr>
+{% else %}<tr><td colspan="10" class="muted">Nothing scored yet.</td></tr>{% endfor %}</table></div>
+<p><a href="/karthik">← Karthik's page</a></p>{% endblock %}

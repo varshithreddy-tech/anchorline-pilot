@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Mr Anand — Anchorline pilot{% endblock %}{% block content %}
+<h1>Overall summary</h1>
+<div class="grid">
+<div class="card kpi"><b>{{ pf.equity|money }}</b><span>Portfolio value (start $100,000)</span></div>
+<div class="card kpi"><b class="{{ 'good' if pf.ret>=0 else 'bad' }}">{{ pf.ret|pct }}</b><span>Return since start</span></div>
+<div class="card kpi"><b>{{ pf.spy_ret|pct }}</b><span>SPY over the same period</span></div>
+<div class="card kpi"><b>{{ st.n }} <small>of {{ target }}</small></b><span>Trades completed</span></div>
+<div class="card kpi"><b>{% if st.win_rate is not none %}{{ '%.0f'|format(st.win_rate) }}%{% else %}-{% endif %}</b><span>Win rate</span></div>
+<div class="card kpi"><b>{{ open_n }}</b><span>Positions open now</span></div>
+</div>
+<div class="card"><b>Biggest winner:</b> {% if st.best and st.best.pnl > 0 %}{{ st.best.ticker }} {{ st.best.pnl|money }} ({{ st.best.return_pct|pct }}){% else %}none yet{% endif %}
+&nbsp; | &nbsp; <b>Biggest loser:</b> {% if st.worst and st.worst.pnl < 0 %}{{ st.worst.ticker }} {{ st.worst.pnl|money }} ({{ st.worst.return_pct|pct }}){% else %}none yet{% endif %}</div>
+<div class="card">Why one bet can't sink us: no single stock can be more than {{ '%.0f'|format(cap) }}% of the portfolio (committee hard limit 10%), every trade has a stop-loss, and the system never uses margin or goes short.</div>
+<p class="muted">Paper account, no real money. As of {{ pf.as_of|dt }}. <a href="/karthik">Full detail</a></p>
+{% endblock %}

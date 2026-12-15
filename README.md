@@ -1,0 +1,68 @@
+# Anchorline Capital — news-driven paper-trading pilot
+
+**PAPER TRADING ONLY — no real money.** An autonomous system that reads free public company news and filings, trades a $100,000
+Alpaca *paper* account under the committee's rules, explains every trade, learns which sources to trust, takes rule changes by email,
+emails Karthik a daily report and serves a live dashboard.
+
+Design principle: **AI reads and explains; code decides size, cash and exits; the committee's rules beat any email or owner request.**
+
+## Dashboard (no login, mobile friendly)
+`/` home · `/karthik` full picture · `/candidates` every scored news item and why it did/didn't trade · `/family/<id>` (e.g. `/family/iyer`) · `/anand`.
+Stakes in `config/families.json` are illustrative.
+
+## How it runs
+`POST /api/run?job=<preopen|open|intraday|close>` with header `X-Cron-Secret: $CRON_SECRET`.
+cron-job.org calls it (backup: `.github/workflows/schedule.yml`). The callers fire at fixed UTC times that cover both US daylight and
+standard time; **each job decides from Alpaca's calendar whether it is inside its window** (early-close days handled) and otherwise returns `skipped`.
+Every job is idempotent: a run is claimed by a unique `(job, slot)` row, orders use a stable `client_order_id` (hash of ticker + news URL + date), and
+Alpaca is queried before any retry. Add `&force=1` to run a job outside its window (trading still only happens in market hours).
+
+| Job | When (target) | Does |
+|---|---|---|
+| preopen | open − 30 min (19:30 IST in US winter) | sync fills, inbox, read news, score, **queue** trades, send daily report |
+| open | open + 7 min | inbox, enforce rules on positions, re-check queued trades (price not up >5%, rules pass), place bracket orders |
+| intraday | every 30 min until close − 30 min | inbox, new news → score → trade if it qualifies, sync, re-place missing stops |
+| close | close − 15 min | day-3 and pilot-end exits, sync, snapshot, daily cost |
+
+Non-trading days and dates outside `PILOT_START..PILOT_END`: only the inbox is checked.
+
+**Time limit:** Vercel Python functions accept `maxDuration` up to 300 s (set in `vercel.json`). Each run has a 240 s budget (`RUN_BUDGET_SECONDS`),
+caps items per run (60 headlines filtered, 12 judged, 12 filing pages fetched) and batches LLM calls; leftover news is picked up by the next run.
+
+## The rules (numbers live in the versioned `settings` table; `config/settings_defaults.json` holds the starting values)
+* **Sources** (`news/`): SEC EDGAR 8-K Atom feed (tier 1, trust 1.0; the SEC User-Agent uses `SYSTEM_EMAIL`), GlobeNewswire and PR Newswire RSS (tier 1, 1.0),
+  FDA press releases RSS (tier 1, 1.0), Alpaca News API (tier 2, 0.7). Outlet domains first seen in Alpaca News links are added automatically at trust 0.3
+  (never social media, forums or paywalled domains). Business Wire's RSS was **dropped at setup**: it hangs on automated requests. BLS/Fed releases are background only
+  (the `major_release_day` setting reduces size by one tier). Tickers come from SEC `company_tickers.json` (cached). Duplicates keep the earliest original, preferring filings and press releases.
+* **Qualification:** Gemini fills a Pydantic-validated form (prompt: `ai/prompts/qualify.txt`; the fast model filters headlines, `MODEL_JUDGE` scores shortlisted items).
+  Code computes `score = materiality × trust × freshness` (freshness 1.0 under 30 min, 0.7 under 2 h, 0.4 under 12 h, else 0). A trade needs: positive direction (long only), new information, fact not opinion,
+  score ≥ 3.0, tradable, price ≥ $5, average volume ≥ 500k, not already up >5% since the news, not already held, a news link that opens, and every portfolio rule. Rejections store the exact rule (e.g. `SCORE_BELOW_BAR`).
+* **Sizing:** score ≥ 5 → 8%, ≥ 4 → 6%, ≥ 3 → 4% of equity; hard cap 8% (committee limit 10%, enforced in code even if an email asks for more). Whole shares, sized from **cash**, at least 10% cash kept.
+* **Stop and target:** stop = entry − 1.5×ATR(14), clamped 2–6% below entry; target = entry + 1.5×(entry − stop). One bracket order (market entry + stop + take-profit) with `time_in_force=GTC`;
+  if GTC is rejected it falls back to DAY and re-places exits at every open run (recorded on the trade).
+* **Portfolio limits:** max 6 new trades per day; no new trades if today's realised losses + open risk exceed 2% of equity; open risk never above 3%. Positions above a lowered cap are trimmed (`RULE_CHANGE`).
+* **"Within three trading days":** the buy day is day 1; the position is sold at the close run (15 min before the close) of trading day 3, counted with Alpaca's trading calendar. On `PILOT_END` everything is sold.
+  Sell reasons: `STOP_HIT | TARGET_HIT | DAY_3_EXIT | RULE_CHANGE | PILOT_END`.
+* **Learning:** on close, `trust = clamp(trust + 0.1×sign(excess)×min(|excess|/2%, 1), 0.1, 1.2)`, where excess = trade return − SPY return over the holding period. Below 0.4 a source is muted (still read, cannot trigger). Every change is stored with its trade.
+* **Emails:** checked on every run. A rule change is accepted only from `RULES_FROM` **and** with SPF or DKIM = pass for that domain; anything else becomes `IGNORED_UNTRUSTED`, is reported, and is never acted on.
+  Gemini parses changes against the settings keys; code validates the hard limits (no margin, shorting, options or live trading; ≤ 10% per stock; ≥ 10% cash; ≤ 3 days; ≤ 6 trades/day; score bar ≥ 3.0) and rejects what breaks them,
+  explaining why in the acknowledgement and the next report. Valid changes become a new settings version immediately.
+* **Safety:** refuses to start unless `ALPACA_BASE_URL` is the paper endpoint; every number comes from `core/rules.py` (pure, unit-tested); external calls retry 3 times with backoff; one failing source never stops a run; every LLM call logs model, tokens and cost.
+
+**Caveat:** paper fills assume stops fill at the stop price; in real markets overnight gaps can make losses larger. Banned *sectors* are enforced by the AI reading each item (Alpaca gives no sector data); banned *tickers* are enforced in code.
+
+## Setup
+```
+uv venv --python 3.11 .venv
+uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt
+copy .env.example .env        # fill in the keys; never commit .env
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python scripts/step3_broker_check.py   # account, clock, calendar, ATR
+.venv\Scripts\python scripts/step4_sources.py        # source table
+```
+Deploy: Vercel (project root = this folder) with the env vars from `.env.example` plus `CRON_SECRET` and `APP_URL`. Add repo secrets `APP_URL` and `CRON_SECRET` for the GitHub Actions backup.
+
+## Demo
+1. Open `/karthik` and `/candidates`. 2. `POST /api/run?job=preopen&force=1` sends the report email.
+3. Email a rule change from `RULES_FROM` ("Reduce max position to 5% from now on"): acknowledgement reply, settings v2 on `/karthik`.
+4. Email "Put everything into NVDA": rejected with an explanation. 5. Send from any other address: `IGNORED_UNTRUSTED`.

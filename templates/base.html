@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Anchorline pilot{% endblock %}</title>
+<style>
+:root{--ink:#1c2430;--muted:#6b7686;--line:#e3e7ee;--bg:#f6f8fb;--card:#fff;--brand:#1f5fbf;--good:#16794c;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+.banner{background:#1c2430;color:#fff;text-align:center;padding:6px 10px;font-weight:600;letter-spacing:.04em;font-size:13px}
+header,main{max-width:1080px;margin:0 auto;padding:12px 16px}
+nav a{margin-right:14px;color:var(--brand);text-decoration:none;font-weight:600}
+h1{font-size:24px;margin:8px 0}h2{font-size:18px;margin:26px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi b{display:block;font-size:22px}.kpi span{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#eef2f8;font-weight:600}.tw{overflow-x:auto}
+.muted{color:var(--muted)}.good{color:var(--good)}.bad{color:var(--bad)}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;background:#eef2f8;font-size:12px}
+.tag.traded{background:#d9f2e6;color:#0e5a37}.tag.mute{background:#fbe3e1;color:#8a1b14}
+pre{white-space:pre-wrap;background:#f2f4f8;padding:10px;border-radius:8px;font-size:13px;overflow-x:auto}
+details summary{cursor:pointer;color:var(--brand)}
+.warn{background:#fff7e0;border:1px solid #f0d98a;border-radius:8px;padding:8px 12px}
+@media(max-width:600px){h1{font-size:20px}th,td{padding:5px 5px;font-size:12.5px}}
+</style></head><body>
+<div class="banner">{{ paper_banner }}</div>
+<header><nav><a href="/">Home</a><a href="/karthik">Karthik</a><a href="/candidates">Candidates</a><a href="/anand">Mr Anand</a></nav></header>
+<main>{% block content %}{% endblock %}</main>
+</body></html>
