@@ -21,7 +21,7 @@ load_env()
 
 
 def env(name, default=""):
-    return os.environ.get(name, default).strip()
+    return (os.environ.get(name) or default).strip()
 
 
 def rules_from() -> str:
@@ -46,6 +46,10 @@ MODEL_PRICES = {
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.5-pro": (1.25, 10.00),
     "gemini-2.5-flash-lite": (0.10, 0.40),
+    # estimates for the 3.x models (editable): the API does not return prices
+    "gemini-3.5-flash-lite": (0.10, 0.40),
+    "gemini-3.5-flash": (0.30, 2.50),
+    "gemini-3.8-flash": (0.30, 2.50),
 }
 HOSTING_COST_PER_DAY = float(env("HOSTING_COST_PER_DAY", "0") or 0)  # Vercel Hobby + Neon free = 0
 RUN_BUDGET_SECONDS = float(env("RUN_BUDGET_SECONDS", "240") or 240)

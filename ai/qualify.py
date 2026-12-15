@@ -66,24 +66,28 @@ def judge(s, items: list[dict], settings: dict) -> dict[int, Form | None]:
         .replace("{banned_sectors}", ", ".join(settings.get("banned_sectors") or []) or "none") \
         .replace("{banned_tickers}", ", ".join(settings.get("banned_tickers") or []) or "none")
     results: dict[int, Form | None] = {}
-    BATCH = 6
+    BATCH = 5
     for start in range(0, len(items), BATCH):
         chunk = items[start:start + BATCH]
         body = []
         for j, x in enumerate(chunk):
-            body.append(f"### ITEM {start + j}\nticker: {x['ticker']} ({x.get('company', '')})\nsource: {x['source']}\npublished: {x['published_at']}\n"
+            body.append(f"### ITEM {j}\nticker: {x['ticker']} ({x.get('company', '')})\nsource: {x['source']}\npublished: {x['published_at']}\n"
                         f"url: {x['url']}\nheadline: {x['title']}\nsummary: {x.get('summary', '')[:1200]}\ntext: {x.get('text', '')[:3000]}")
-        out = llm.generate_json(s, llm.model_judge(), "qualify_judge", head + "\n\n" + "\n\n".join(body), schema=_Batch)
-        rows = out.get("results", []) if isinstance(out, dict) else []
+        rows = []
+        for _attempt in range(2):  # one retry if the model returns an incomplete batch
+            out = llm.generate_json(s, llm.model_judge(), "qualify_judge", head + "\n\n" + "\n\n".join(body), schema=_Batch)
+            rows = out.get("results", []) if isinstance(out, dict) else []
+            if len(rows) >= len(chunk):
+                break
         for r in rows:
             try:
                 row = _Row.model_validate(r)
             except ValidationError:
                 continue
-            if row.index in range(start, start + len(chunk)):
-                it = items[row.index]
+            if row.index in range(len(chunk)):
+                it = chunk[row.index]
                 f = Form(**{**row.model_dump(exclude={"index"}), "source_url": it["url"], "published_at": it["published_at"]})
-                results[row.index] = f
+                results[start + row.index] = f
         for j in range(len(chunk)):
             results.setdefault(start + j, None)
     return results

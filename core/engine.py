@@ -256,7 +256,7 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
     cutoff = now() - timedelta(hours=12)
     rows = s.execute(select(NewsItem).where(NewsItem.status == "NEW", NewsItem.ticker.is_not(None), NewsItem.published_at >= cutoff)
                      .order_by(NewsItem.published_at.desc())).scalars().all()
-    rows.sort(key=lambda r: (r.source.tier, -r.published_at.timestamp()))
+    rows.sort(key=lambda r: (r.source.tier, -(r.published_at if r.published_at.tzinfo else r.published_at.replace(tzinfo=timezone.utc)).timestamp()))
     # old / blocked items never reach the AI
     work = []
     for r in rows:
@@ -330,7 +330,8 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
         _reject(s, r, ctx, "AI_NO_RESULT", "model returned no usable form")
         return
     fd = form.model_dump()
-    age_min = (now() - r.published_at).total_seconds() / 60
+    pub = r.published_at if r.published_at.tzinfo else r.published_at.replace(tzinfo=timezone.utc)
+    age_min = (now() - pub).total_seconds() / 60
     fr = rules.freshness(age_min, cur["freshness_steps"])
     sc = rules.score(form.materiality, r.source.trust, fr)
     kw = dict(trust=r.source.trust, freshness=fr, score=sc)
@@ -391,7 +392,7 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
               plan_price=price, stop=plan["stop"], target=plan["target"], atr=atr, queued_date=ctx["day"],
               reason=form.reason, news_url=r.url, score=sc,
               breakdown=dict(materiality=form.materiality, trust=r.source.trust, freshness=fr, score=sc, size_pct=plan["pct"],
-                             event_type=form.event_type, source=r.source.name, published_at=r.published_at.isoformat()))
+                             event_type=form.event_type, source=r.source.name, published_at=pub.isoformat()))
     s.add(t)
     s.flush()
     stats["queued"] += 1

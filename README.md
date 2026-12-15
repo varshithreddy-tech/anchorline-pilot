@@ -34,7 +34,7 @@ caps items per run (60 headlines filtered, 12 judged, 12 filing pages fetched) a
   FDA press releases RSS (tier 1, 1.0), Alpaca News API (tier 2, 0.7). Outlet domains first seen in Alpaca News links are added automatically at trust 0.3
   (never social media, forums or paywalled domains). Business Wire's RSS was **dropped at setup**: it hangs on automated requests. BLS/Fed releases are background only
   (the `major_release_day` setting reduces size by one tier). Tickers come from SEC `company_tickers.json` (cached). Duplicates keep the earliest original, preferring filings and press releases.
-* **Qualification:** Gemini fills a Pydantic-validated form (prompt: `ai/prompts/qualify.txt`; the fast model filters headlines, `MODEL_JUDGE` scores shortlisted items).
+* **Qualification:** Gemini (official `google-genai` SDK, `GEMINI_API_KEY`) fills a Pydantic-validated form (prompt: `ai/prompts/qualify.txt`; the fast model filters headlines, `MODEL_JUDGE` (default `gemini-3.8-flash`; the 2.5 models are closed to new keys) scores shortlisted items).
   Code computes `score = materiality × trust × freshness` (freshness 1.0 under 30 min, 0.7 under 2 h, 0.4 under 12 h, else 0). A trade needs: positive direction (long only), new information, fact not opinion,
   score ≥ 3.0, tradable, price ≥ $5, average volume ≥ 500k, not already up >5% since the news, not already held, a news link that opens, and every portfolio rule. Rejections store the exact rule (e.g. `SCORE_BELOW_BAR`).
 * **Sizing:** score ≥ 5 → 8%, ≥ 4 → 6%, ≥ 3 → 4% of equity; hard cap 8% (committee limit 10%, enforced in code even if an email asks for more). Whole shares, sized from **cash**, at least 10% cash kept.
