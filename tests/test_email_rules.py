@@ -128,3 +128,13 @@ class FakeImap:
 
 def test_folders_are_inbox_all_mail_and_spam_only():
     assert ib._folders(FakeImap()) == ["INBOX", "[Gmail]/All Mail", "[Gmail]/Spam"]
+
+
+def test_system_never_reads_its_own_mail():
+    import email
+    m = email.message_from_string("X-Anchorline-System: 1\nSubject: Re: x\n\nhi")
+    assert ib.is_own_mail(m, "hi")
+    m2 = email.message_from_string("Subject: Re: x\n\nApplied...\n- Anchorline pilot system (paper trading)")
+    assert ib.is_own_mail(m2, "Applied...\n- Anchorline pilot system (paper trading)")
+    m3 = email.message_from_string("Subject: Rule change\n\nReduce max position to 5%")
+    assert not ib.is_own_mail(m3, "Reduce max position to 5%")

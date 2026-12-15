@@ -112,6 +112,14 @@ def classify(to_addrs: set[str], sender: str, rules_from: str, inbox_addr: str, 
     return None
 
 
+SIGNATURE = "- Anchorline pilot system (paper trading)"
+
+
+def is_own_mail(parsed, body: str) -> bool:
+    """The system never reads its own acknowledgements/reports (guards against reply loops)."""
+    return bool(parsed.get("X-Anchorline-System")) or SIGNATURE in (body or "") or "Anchorline pilot" in (parsed.get("Subject") or "") and "report" in (parsed.get("Subject") or "").lower()
+
+
 def _folders(imap) -> list[str]:
     """INBOX plus Gmail's All Mail and Spam (found by their special-use flags, any language)."""
     out = ["INBOX"]
@@ -161,6 +169,8 @@ def fetch_unread(limit: int = 30, days: int = 7) -> list[Msg]:
                     parsed = email.message_from_bytes(raw)
                     to = _addrs(parsed, "To", "Cc", "Delivered-To", "X-Original-To")
                     msg = parse_raw(raw)
+                    if is_own_mail(parsed, msg.body):
+                        continue
                     kind = classify(to, msg.sender, rules_from, inbox_addr, plain_addr)
                     if kind is None or msg.message_id in seen_ids:
                         continue
