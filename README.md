@@ -51,6 +51,15 @@ caps items per run (60 headlines filtered, 12 judged, 12 filing pages fetched) a
 
 **Caveat:** paper fills assume stops fill at the stop price; in real markets overnight gaps can make losses larger. Banned *sectors* are enforced by the AI reading each item (Alpaca gives no sector data); banned *tickers* are enforced in code.
 
+## The system's email address
+The system's address is **the `+anchorline` alias** of the Gmail account (`SYSTEM_EMAIL_INBOX_ADDRESS`, e.g. `name+anchorline@gmail.com`). Karthik's rule-change
+emails are sent to it, and reports and acknowledgements carry `Reply-To: <that address>`. They are *sent from* the Gmail account itself (`SYSTEM_EMAIL`, used for SMTP login).
+Because the mailbox is a personal one, the code is strictly scoped:
+* It reads **only** messages addressed `TO` the `+anchorline` address (IMAP `TO` search), in INBOX, All Mail **and** Spam. Everything else in the mailbox is never fetched, logged or mentioned.
+* If someone uses the plain address instead, only mail **from `RULES_FROM`** is accepted; all other mail to the plain address is ignored.
+* Read-only: folders are opened read-only and messages fetched with `BODY.PEEK`, so no flag is changed and nothing is marked read, moved or deleted. Processed messages are tracked by `Message-ID` in the `emails` table.
+* A rule change still requires sender == `RULES_FROM` **and** SPF/DKIM pass; any other mail to the `+anchorline` address is logged as `IGNORED_UNTRUSTED` and never acted on.
+
 ## Setup
 ```
 uv venv --python 3.11 .venv

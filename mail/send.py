@@ -9,6 +9,8 @@ def send(to: str, subject: str, body: str, in_reply_to: str = "") -> None:
     msg = EmailMessage()
     msg["From"] = env("SYSTEM_EMAIL")
     msg["To"] = to
+    if env("SYSTEM_EMAIL_INBOX_ADDRESS"):
+        msg["Reply-To"] = env("SYSTEM_EMAIL_INBOX_ADDRESS")  # replies come back to the +anchorline address
     msg["Subject"] = subject
     if in_reply_to:
         msg["In-Reply-To"] = in_reply_to

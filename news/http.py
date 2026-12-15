@@ -11,7 +11,7 @@ GENERIC_UA = "AnchorlinePilot/1.0 (paper-trading research pilot)"
 
 def sec_ua() -> str:
     # SEC requires a descriptive User-Agent with contact details
-    return f"Anchorline Capital pilot {env('SYSTEM_EMAIL', 'contact-unset@example.com')}"
+    return f"Anchorline Capital pilot {env('SYSTEM_EMAIL_INBOX_ADDRESS') or env('SYSTEM_EMAIL', 'contact-unset@example.com')}"
 
 
 def get(url: str, *, headers: dict | None = None, params: dict | None = None, attempts: int = 3,

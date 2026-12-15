@@ -19,6 +19,7 @@ class Msg:
     auth_header: str
     received_at: object
     reply_to: str = ""
+    kind: str = "system"
 
 
 def _dec(v) -> str:
@@ -85,42 +86,90 @@ def parse_raw(raw: bytes) -> Msg:
                reply_to=parseaddr(m.get("Reply-To", ""))[1].lower())
 
 
-def fetch_unread(limit: int = 20) -> list[Msg]:
-    """Unread messages, fetched with BODY.PEEK so we only mark them seen after handling."""
-    imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20)
-    out = []
+def inbox_address() -> str:
+    """The system's own address (the +anchorline alias). Nothing else in the mailbox is ever read."""
+    return env("SYSTEM_EMAIL_INBOX_ADDRESS").lower()
+
+
+def plain_address() -> str:
+    return env("SYSTEM_EMAIL").lower()
+
+
+def _addrs(msg, *headers) -> set[str]:
+    from email.utils import getaddresses
+    out = set()
+    for h in headers:
+        out |= {a.lower() for _, a in getaddresses(msg.get_all(h, []) or []) if a}
+    return out
+
+
+def classify(to_addrs: set[str], sender: str, rules_from: str, inbox_addr: str, plain_addr: str) -> str | None:
+    """'system' = addressed to the +anchorline address; 'plain_rules' = plain address but from RULES_FROM; None = ignore completely."""
+    if inbox_addr and inbox_addr in to_addrs:
+        return "system"
+    if plain_addr and plain_addr in to_addrs and sender == rules_from:
+        return "plain_rules"
+    return None
+
+
+def _folders(imap) -> list[str]:
+    """INBOX plus Gmail's All Mail and Spam (found by their special-use flags, any language)."""
+    out = ["INBOX"]
+    typ, data = imap.list()
+    for raw in data or []:
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        m = re.match(r'\((?P<flags>[^)]*)\) "(?P<sep>[^"]*)" (?P<name>.+)$', line)
+        if not m:
+            continue
+        flags, name = m.group("flags"), m.group("name").strip().strip('"')
+        if "\\All" in flags or "\\Junk" in flags:
+            out.append(name)
+    return out
+
+
+def fetch_unread(limit: int = 30, days: int = 7) -> list[Msg]:
+    """Read-only. Searches INBOX, All Mail and Spam for mail TO the +anchorline address (and, from RULES_FROM only, to the plain
+    address). Folders are opened read-only and messages fetched with BODY.PEEK, so no flag is ever changed and nothing is moved or
+    deleted. Processed messages are tracked by Message-ID in the database, not by IMAP flags."""
+    from datetime import datetime, timedelta, timezone
+    from core import config
+    inbox_addr, plain_addr, rules_from = inbox_address(), plain_address(), config.rules_from()
+    if not inbox_addr:
+        return []
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%d-%b-%Y")
+    queries = [f'(SINCE {since} TO "{inbox_addr}")']
+    if plain_addr and rules_from:
+        queries.append(f'(SINCE {since} FROM "{rules_from}" TO "{plain_addr}")')
+    imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=25)
+    seen_ids, out = set(), []
     try:
         imap.login(env("SYSTEM_EMAIL"), env("SYSTEM_EMAIL_APP_PASSWORD"))
-        imap.select("INBOX")
-        typ, data = imap.search(None, "UNSEEN")
-        ids = data[0].split()[-limit:]
-        for i in ids:
-            typ, d = imap.fetch(i, "(BODY.PEEK[])")
-            if typ == "OK" and d and isinstance(d[0], tuple):
-                msg = parse_raw(d[0][1])
-                msg.uid = i.decode() if hasattr(msg, "uid") or True else ""
-                out.append(msg)
+        for folder in _folders(imap):
+            try:
+                typ, _ = imap.select(f'"{folder}"', readonly=True)
+            except Exception:  # noqa: BLE001
+                continue
+            if typ != "OK":
+                continue
+            for q in queries:
+                typ, data = imap.search(None, q)
+                for i in (data[0].split() if typ == "OK" and data and data[0] else [])[-limit:]:
+                    typ, d = imap.fetch(i, "(BODY.PEEK[])")
+                    if typ != "OK" or not d or not isinstance(d[0], tuple):
+                        continue
+                    raw = d[0][1]
+                    parsed = email.message_from_bytes(raw)
+                    to = _addrs(parsed, "To", "Cc", "Delivered-To", "X-Original-To")
+                    msg = parse_raw(raw)
+                    kind = classify(to, msg.sender, rules_from, inbox_addr, plain_addr)
+                    if kind is None or msg.message_id in seen_ids:
+                        continue
+                    seen_ids.add(msg.message_id)
+                    msg.kind = kind
+                    out.append(msg)
     finally:
         try:
             imap.logout()
         except Exception:  # noqa: BLE001
             pass
     return out
-
-
-def mark_seen(message_ids: list[str]):
-    if not message_ids:
-        return
-    imap = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20)
-    try:
-        imap.login(env("SYSTEM_EMAIL"), env("SYSTEM_EMAIL_APP_PASSWORD"))
-        imap.select("INBOX")
-        for mid in message_ids:
-            typ, data = imap.search(None, "HEADER", "Message-ID", mid)
-            for i in (data[0].split() if data and data[0] else []):
-                imap.store(i, "+FLAGS", "\\Seen")
-    finally:
-        try:
-            imap.logout()
-        except Exception:  # noqa: BLE001
-            pass

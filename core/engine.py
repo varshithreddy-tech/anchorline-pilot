@@ -148,8 +148,8 @@ def inbox_step(s, ctx, cur, allow_trading=True) -> dict:
     from ai import parse_email
     from core import email_rules
     from mail import inbox, send
-    if not env("SYSTEM_EMAIL") or not env("SYSTEM_EMAIL_APP_PASSWORD"):
-        return {"checked": False, "why": "email credentials not configured"}
+    if not env("SYSTEM_EMAIL") or not env("SYSTEM_EMAIL_APP_PASSWORD") or not env("SYSTEM_EMAIL_INBOX_ADDRESS"):
+        return {"checked": False, "why": "email credentials / SYSTEM_EMAIL_INBOX_ADDRESS not configured"}
     res = {"checked": True, "messages": 0, "handled": []}
     try:
         msgs = inbox.fetch_unread()
@@ -170,10 +170,6 @@ def inbox_step(s, ctx, cur, allow_trading=True) -> dict:
                 res.setdefault("errors", []).append(f"ack failed: {e}"[:150])
         done.append(m.message_id)
         s.commit()
-    try:
-        inbox.mark_seen(done)
-    except Exception:  # noqa: BLE001
-        pass
     if any(h["status"] in ("APPLIED", "PARTIAL") for h in res["handled"]) and allow_trading:
         res["recheck"] = True
     return res

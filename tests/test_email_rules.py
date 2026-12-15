@@ -100,3 +100,31 @@ def test_backstop_phrases():
     assert backstop("use margin to buy more")
     assert backstop("switch to the live account")
     assert not backstop("Reduce max position to 5% from now on")
+
+
+# ---------------------------------------------------------------- mailbox scoping (personal Gmail with +anchorline alias)
+from mail import inbox as ib  # noqa: E402
+
+SYS, PLAIN, RULES = "me+anchorline@gmail.com", "me@gmail.com", "squad_1@pg27.mesaschool.co"
+
+
+def test_classify_only_plus_address_and_rules_from_on_plain():
+    assert ib.classify({SYS}, "anyone@x.com", RULES, SYS, PLAIN) == "system"
+    assert ib.classify({PLAIN}, RULES, RULES, SYS, PLAIN) == "plain_rules"
+    assert ib.classify({PLAIN}, "friend@x.com", RULES, SYS, PLAIN) is None   # personal mail: ignored entirely
+    assert ib.classify({"other@x.com"}, RULES, RULES, SYS, PLAIN) is None
+
+
+def test_plain_address_is_not_a_substring_match_of_plus_address():
+    assert ib.classify({"me+anchorline@gmail.com"}, "a@b.com", RULES, SYS, PLAIN) == "system"
+    assert ib.classify({"me+news@gmail.com"}, "a@b.com", RULES, SYS, PLAIN) is None
+
+
+class FakeImap:
+    def list(self):
+        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\HasNoChildren \\All) "/" "[Gmail]/All Mail"',
+                      b'(\\HasNoChildren \\Junk) "/" "[Gmail]/Spam"', b'(\\HasNoChildren \\Sent) "/" "[Gmail]/Sent Mail"']
+
+
+def test_folders_are_inbox_all_mail_and_spam_only():
+    assert ib._folders(FakeImap()) == ["INBOX", "[Gmail]/All Mail", "[Gmail]/Spam"]
