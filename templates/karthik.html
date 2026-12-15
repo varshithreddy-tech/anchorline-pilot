@@ -18,7 +18,7 @@
 <td>{% if t.exit_price %}@ {{ t.exit_price }}<br><b>{{ t.exit_reason }}</b><br>{{ t.closed_at|dt }}{% endif %}</td>
 <td>{% if t.return_pct is not none %}<span class="{{ 'good' if t.return_pct>=0 else 'bad' }}">{{ t.return_pct|pct }}</span><br>{{ t.pnl|money }}<br><span class="muted">SPY {{ t.spy_return_pct|pct }}</span>{% endif %}</td>
 <td>{{ t.reason }}<br><a href="{{ t.news_url }}" target="_blank" rel="noopener">news link</a>{% if t.exit_note or t.exits_replaced %}<br><span class="muted">{{ t.exit_note }} {{ t.exits_replaced }}</span>{% endif %}</td>
-<td>score {{ '%.2f'|format(t.score) }}<br>{% if t.breakdown %}materiality {{ t.breakdown.materiality }} × trust {{ '%.2f'|format(t.breakdown.trust) }} × freshness {{ t.breakdown.freshness }}<br>size {{ t.breakdown.size_pct }}%{% endif %}</td>
+<td>score {{ '%.2f'|format(t.score) }}<br>{% if t.breakdown and t.breakdown.trust is defined %}materiality {{ t.breakdown.materiality }} × trust {{ '%.2f'|format(t.breakdown.trust) }} × freshness {{ t.breakdown.freshness }}<br>size {{ t.breakdown.size_pct }}%{% endif %}</td>
 <td class="muted" style="font-size:11px">buy {{ t.buy_order_id }}<br>sell {{ t.sell_order_id }}</td></tr>
 {% else %}<tr><td colspan="8" class="muted">No trades yet.</td></tr>{% endfor %}</table></div>
 <p>Scored news and rejection reasons: <a href="/candidates">/candidates</a></p>
