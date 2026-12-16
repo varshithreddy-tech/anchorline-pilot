@@ -164,3 +164,32 @@ for x in final:
     flag = f"   -> BLOCKED: {x['note']}" if x["note"] else ""
     print(f"{x['day']}  {x['kind']:8}{n.ticker:7}{size(x['sc']):>4.0f}%{x['sc']:>6.2f}   {x['fm']['materiality']}   {x['tr']:.1f}  {x['fr']:.1f}   {x['sr'].key[:18]} | {n.title[:70]}{flag}")
     print(f"{'':50}reason: {x['fm']['reason'][:150]}\n{'':50}link: {n.url}")
+
+
+# ------------------------------------------------------------------ funnel under the new pipeline, per source
+from sqlalchemy import func
+grp = lambda k: "alpaca_news (all outlets)" if (k.startswith("web:") or k == "alpaca_news") else k
+with session() as s2:
+    tot = collections.Counter()
+    for k, c in s2.execute(select(Source.key, func.count(NewsItem.id)).join(NewsItem, NewsItem.source_id == Source.id)
+                           .where(NewsItem.fetched_at >= since, NewsItem.status != "DUPLICATE").group_by(Source.key)):
+        tot[grp(k)] += c
+F = collections.defaultdict(collections.Counter)
+for g, c in tot.items(): F[g]["fetched"] = c
+for n, sr in items: F[grp(sr.key)]["ticker"] += 1
+for n, sr in tradable: F[grp(sr.key)]["tradable"] += 1
+for n, sr, _ in cand_items: F[grp(sr.key)]["ai_scored"] += 1
+pos = {x["n"].id for x in out}
+for n, sr, _ in cand_items:
+    fm = forms.get(n.id)
+    if fm and fm["direction"] == "positive": F[grp(sr.key)]["positive"] += 1
+for x in out: F[grp(x["sr"].key)]["passed_bar"] += 1
+for x in final:
+    if not x["note"]: F[grp(x["sr"].key)]["would_trade"] += 1
+cols = ["fetched", "ticker", "tradable", "ai_scored", "positive", "passed_bar", "would_trade"]
+print("\nFUNNEL (new pipeline, last %dh): " % HOURS + "  ".join(f"{c:>10}" for c in cols))
+tt = collections.Counter()
+for g in sorted(F):
+    print(f"{g:27}" + "  ".join(f"{F[g][c]:>10}" for c in cols)); tt.update(F[g])
+print(f"{'TOTAL':27}" + "  ".join(f"{tt[c]:>10}" for c in cols))
+print("tradable but not AI-scored (should be 0 except 8-K items that are not market-moving):", sum(F[g]['tradable'] - F[g]['ai_scored'] for g in F))

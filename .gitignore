@@ -10,3 +10,4 @@ __pycache__/
 
 .vercel
 .env*
+sim_out.txt
