@@ -9,7 +9,7 @@ from core import config, settings as settings_store
 from core.config import env
 from mail.report import CAVEAT, START_EQUITY, cost_for_day, perf
 from storage.db import kv_get, session
-from storage.models import Candidate, EmailMsg, LLMCall, NewsItem, Report, RunLog, Setting, Snapshot, Source, Trade, TrustChange, now
+from storage.models import Candidate, EmailMsg, LLMCall, NewsItem, Report, RunLog, Setting, Snapshot, Source, Trade, TrustChange, LLMFailure, now
 
 
 def svg_chart(series: list[tuple[str, list[tuple[float, float]]]], w=720, h=220) -> str:
@@ -102,6 +102,16 @@ def karthik():
         )
 
 
+DECISIONS = [
+    ("TRADED", "bought (or queued for the open)"), ("QUEUED", "passed every rule; waiting for the market to open"),
+    ("BANNED_SECTOR", "HARD block in code: the company's SEC sector (SIC code) is banned, or unknown while a sector ban is active"),
+    ("BANNED_TICKER", "HARD block in code: ticker banned by rule"), ("AI_ERROR", "the AI could not score this item after retries; reason shown, never skipped silently"),
+    ("NOT_POSITIVE", "long-only: bad or neutral news"), ("NOT_NEW_INFO", "not new information"), ("NOT_FACT", "opinion, not a verifiable fact"),
+    ("SCORE_BELOW_BAR", "score under the committee bar"), ("FREE_TEXT_CONSTRAINT", "breaks a committee constraint"),
+    ("SOURCE_MUTED", "source trust fell below 0.4"), ("ALREADY_HELD", "already in the portfolio"),
+]
+
+
 def candidates(day: str, decision: str):
     with session() as s:
         q = select(Candidate).order_by(Candidate.created_at.desc()).limit(400)
@@ -120,7 +130,17 @@ def candidates(day: str, decision: str):
             cands = s.query(Candidate).filter(Candidate.run_date == d).count()
             traded = s.query(Candidate).filter(Candidate.run_date == d, Candidate.decision == "TRADED").count()
             daily.append(dict(day=d, read=read, cands=cands, traded=traded))
-        return dict(rows=rows, days=days, decisions=decisions, sel_day=day, sel_dec=decision, daily=daily)
+        since = now() - timedelta(hours=24)
+        calls = s.query(LLMCall).filter(LLMCall.created_at >= since).count()
+        fails = s.query(LLMFailure).filter(LLMFailure.created_at >= since).all()
+        by_kind: dict[str, int] = {}
+        for f in fails:
+            by_kind[f.kind] = by_kind.get(f.kind, 0) + 1
+        ai_err = s.query(Candidate).filter(Candidate.created_at >= since, Candidate.decision == "AI_ERROR").count()
+        scored = s.query(Candidate).filter(Candidate.created_at >= since).count()
+        health = dict(calls=calls, failures=len(fails), recovered=sum(1 for f in fails if f.recovered), by_kind=by_kind,
+                      ai_error=ai_err, scored=scored, rate=(100 * ai_err / scored) if scored else 0.0)
+        return dict(rows=rows, days=days, decisions=decisions, sel_day=day, sel_dec=decision, daily=daily, health=health, legend=DECISIONS)
 
 
 def family(fid: str):

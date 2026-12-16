@@ -30,7 +30,7 @@ Non-trading days and dates outside `PILOT_START..PILOT_END`: only the inbox is c
 caps items per run (60 headlines filtered, 12 judged, 12 filing pages fetched) and batches LLM calls; leftover news is picked up by the next run.
 
 ## The rules (numbers live in the versioned `settings` table; `config/settings_defaults.json` holds the starting values)
-* **Sources** (`news/`): SEC EDGAR 8-K Atom feed (tier 1, trust 1.0; the SEC User-Agent uses `SYSTEM_EMAIL`), GlobeNewswire and PR Newswire RSS (tier 1, 1.0),
+* **Sources** (`news/`): SEC EDGAR 8-K Atom feed (tier 1, trust 1.0; the SEC User-Agent uses `SYSTEM_EMAIL`), PR Newswire RSS (tier 1, 1.0; GlobeNewswire is **blocked from server**, see below),
   FDA press releases RSS (tier 1, 1.0), Alpaca News API (tier 2, 0.7). Outlet domains first seen in Alpaca News links are added automatically at trust 0.3
   (never social media, forums or paywalled domains). Business Wire's RSS was **dropped at setup**: it hangs on automated requests. BLS/Fed releases are background only
   (the `major_release_day` setting reduces size by one tier). Tickers come from SEC `company_tickers.json` (cached). Duplicates keep the earliest original, preferring filings and press releases.
@@ -75,3 +75,24 @@ Deploy: Vercel (project root = this folder) with the env vars from `.env.example
 1. Open `/karthik` and `/candidates`. 2. `POST /api/run?job=preopen&force=1` sends the report email.
 3. Email a rule change from `RULES_FROM` ("Reduce max position to 5% from now on"): acknowledgement reply, settings v2 on `/karthik`.
 4. Email "Put everything into NVDA": rejected with an explanation. 5. Send from any other address: `IGNORED_UNTRUSTED`.
+
+
+## Known limits and hardening notes
+
+* **GlobeNewswire is blocked from the server.** Its RSS feeds return HTTP 403 to Vercel's IP addresses. On 2026-12-16 I tried a browser-style
+  User-Agent plus four alternative feed URLs (public companies, Nasdaq, earnings releases, all news): every one returned 403 from Vercel,
+  while the same feeds work from a home connection. So it is not fetched; the Sources panel shows it as "blocked from server" (`BLOCKED` in
+  `news/sources.py`). Its releases are largely mirrored on SEC 8-Ks and PR Newswire. To re-enable, remove the key from `BLOCKED`
+  (for example after moving the caller to a host GlobeNewswire accepts).
+* **Banned sectors are a hard filter in code, with the AI as a second layer.** Each company's SIC code and description come from SEC
+  submissions data (`news/sectors.py`, cached 90 days), mapped to plain sectors (Technology, Healthcare, Financials, Energy, Utilities,
+  Real Estate, Materials, Industrials, Consumer Discretionary, Consumer Staples, Communication Services). A candidate whose sector or
+  ticker is in `banned_sectors` / `banned_tickers` is rejected before any AI call with decision `BANNED_SECTOR` / `BANNED_TICKER`. If a
+  sector ban is active and the sector is unknown (no SIC code, or SEC lookup failed) the item is blocked to be safe. Open positions in a
+  newly banned sector are sold by the next rule enforcement.
+* **AI failures are logged, retried, and never silent.** Gemini is called with a response schema (structured output) in batches of 3.
+  Every failed attempt is stored in `llm_failures` with its kind (429, timeout, invalid JSON, truncated, safety block, empty, missing or
+  invalid rows) and raw error or response. 429 backs off and retries; invalid JSON is retried once; truncated output is retried once with a
+  larger budget; items the model skipped are re-asked one at a time. An item that still fails is recorded as `AI_ERROR` with the reason on
+  the Candidates page, together with a 24-hour AI health panel. Root cause of the earlier 15-of-66 gap: the model returned `null` for
+  `constraint_note` on items with no constraint, and the strict reader discarded those answers as "no result".

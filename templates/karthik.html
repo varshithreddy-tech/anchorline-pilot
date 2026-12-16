@@ -25,7 +25,7 @@
 <h2>Sources</h2><div class="tw"><table><tr><th>Source</th><th>Tier</th><th>Trust</th><th>Trades</th><th>Hit rate</th><th>Status</th><th>Note</th></tr>
 {% for x in sources %}<tr><td>{{ x.name }}</td><td>{{ x.tier }}</td><td>{{ '%.2f'|format(x.trust) }} <span class="muted">(start {{ '%.2f'|format(x.start_trust) }})</span></td><td>{{ x.trades }}</td>
 <td>{% if x.trades %}{{ '%.0f'|format(x.wins/x.trades*100) }}%{% else %}-{% endif %}</td>
-<td>{% if x.muted %}<span class="tag mute">MUTED</span> {% endif %}{{ x.last_status }}{% if x.last_error %}<br><span class="muted">{{ x.last_error[:80] }}</span>{% endif %}</td><td class="muted">{{ x.note }}</td></tr>{% endfor %}</table></div>
+<td>{% if x.muted %}<span class="tag mute">MUTED</span> {% endif %}{% if x.last_status == 'blocked' %}<span class="tag mute">blocked from server</span>{% else %}{{ x.last_status }}{% endif %}{% if x.last_error %}<br><span class="muted">{{ x.last_error[:80] }}</span>{% endif %}</td><td class="muted">{{ x.note }}</td></tr>{% endfor %}</table></div>
 {% if trust_changes %}<details><summary>Trust changes ({{ trust_changes|length }})</summary><div class="tw"><table><tr><th>When</th><th>Source</th><th>Old → new</th><th>Caused by</th></tr>
 {% for c in trust_changes %}<tr><td>{{ c.created_at|dt }}</td><td>{{ c.source.name }}</td><td>{{ '%.2f'|format(c.old) }} → {{ '%.2f'|format(c.new) }}</td><td>{{ c.note }}</td></tr>{% endfor %}</table></div></details>{% endif %}
 <h2>Rules history</h2><div class="tw"><table><tr><th>Version</th><th>When</th><th>Source</th><th>Changed</th></tr>

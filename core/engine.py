@@ -189,11 +189,12 @@ def enforce_positions(s, ctx, cur) -> list[str]:
         if p is None:
             continue
         qty, price = int(float(p.qty)), float(p.current_price)
-        if t.ticker in (cur.get("banned_tickers") or []):
+        ban = banned_reason(s, t.ticker, cur)
+        if ban:
             o = orders.market_sell(t, qty, "rulechg")
             t.sell_order_id, t.exit_reason, t.status = str(o.id), "RULE_CHANGE", "CLOSING"
-            t.exit_note += f"{ctx['day']}: sold - ticker banned by new rule; "
-            log.append(f"{t.ticker}: sold (banned ticker)")
+            t.exit_note += f"{ctx['day']}: sold - banned by new rule ({ban[1]}); "
+            log.append(f"{t.ticker}: sold ({ban[0].lower()})")
             continue
         if cur.get("max_holding_days", 3) < 3 and day_number(t, ctx) >= cur["max_holding_days"]:
             o = orders.market_sell(t, qty, "rulechg")
@@ -256,8 +257,9 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
     # old / blocked items never reach the AI
     work = []
     for r in rows:
-        if r.ticker in (cur.get("banned_tickers") or []):
-            _reject(s, r, ctx, "BANNED_TICKER", "ticker banned by rule")
+        why = banned_reason(s, r.ticker, cur)
+        if why:
+            _reject(s, r, ctx, why[0], why[1])
         elif r.source.muted:
             _reject(s, r, ctx, "SOURCE_MUTED", "source trust below 0.4: read and logged, cannot trigger trades")
         else:
@@ -311,6 +313,23 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
     return stats
 
 
+def banned_reason(s, ticker: str, cur) -> tuple[str, str] | None:
+    """HARD filter (code, before any AI): banned ticker or banned sector. Returns (decision, detail) or None."""
+    from news import sectors
+    if (ticker or "").upper() in {x.upper() for x in (cur.get("banned_tickers") or [])}:
+        return "BANNED_TICKER", "ticker banned by rule"
+    bans = cur.get("banned_sectors") or []
+    if bans:
+        try:
+            info = sectors.lookup(s, ticker)
+        except Exception as e:  # noqa: BLE001
+            info = {"sector": "Unknown", "desc": str(e)[:80]}
+        why = sectors.banned_match(info, bans)
+        if why:
+            return "BANNED_SECTOR", why
+    return None
+
+
 def _reject(s, news: NewsItem, ctx, code: str, detail: str, form: dict | None = None, **kw):
     news.status = "SCORED" if form else news.status if news.status != "NEW" else "FILTERED_OUT"
     c = Candidate(news_item_id=news.id, ticker=news.ticker or "", run_date=ctx["day"], form=form or {}, decision=code, detail=detail, **kw)
@@ -322,8 +341,10 @@ def _reject(s, news: NewsItem, ctx, code: str, detail: str, form: dict | None = 
 def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict, held_warn: list):
     from broker import market_data as md, orders
     from news import http
-    if form is None:
-        _reject(s, r, ctx, "AI_NO_RESULT", "model returned no usable form")
+    if form is None or hasattr(form, "kind"):      # None or qualify.AIFailure
+        why = str(form) if form is not None else "model returned no usable form"
+        stats["errors"].append(f"AI_ERROR {r.ticker}: {why}"[:160])
+        _reject(s, r, ctx, "AI_ERROR", why)
         return
     fd = form.model_dump()
     pub = r.published_at if r.published_at.tzinfo else r.published_at.replace(tzinfo=timezone.utc)

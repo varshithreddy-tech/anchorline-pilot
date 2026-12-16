@@ -2,6 +2,10 @@
 <h1>Every news item the system scored</h1>
 <form method="get" class="card">Date <select name="day"><option value="">all</option>{% for d in days %}<option {{ 'selected' if d==sel_day }}>{{ d }}</option>{% endfor %}</select>
 Decision <select name="decision"><option value="">all</option>{% for d in decisions %}<option {{ 'selected' if d==sel_dec }}>{{ d }}</option>{% endfor %}</select> <button>Filter</button></form>
+<div class="card"><b>AI health, last 24 h:</b> {{ health.calls }} model calls · {{ health.failures }} failed attempts ({{ health.recovered }} recovered by retry) ·
+{{ health.ai_error }} of {{ health.scored }} scored items ended as <span class="tag">AI_ERROR</span> ({{ '%.1f'|format(health.rate) }}%).
+{% if health.by_kind %}<br><span class="muted">Failure kinds: {% for k, v in health.by_kind.items() %}{{ k }} × {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</div>
+<details><summary>What each decision means</summary><div class="tw"><table>{% for code, why in legend %}<tr><td><span class="tag {{ 'traded' if code=='TRADED' }}">{{ code }}</span></td><td>{{ why }}</td></tr>{% endfor %}</table></div></details>
 <h2>Daily counts: items read → candidates scored → traded</h2>
 <div class="tw"><table><tr><th>Day</th><th>Read</th><th>Candidates</th><th>Traded</th></tr>
 {% for d in daily %}<tr><td>{{ d.day }}</td><td>{{ d.read }}</td><td>{{ d.cands }}</td><td>{{ d.traded }}</td></tr>{% endfor %}</table></div>

@@ -30,6 +30,10 @@ FETCHERS = {
     "fda_press": lambda m, since: fda.fetch(m),
     "alpaca_news": lambda m, since: alpaca_news.fetch(since),
 }
+# Sources that answer 403 to our hosting provider's servers (tested 2026-12-16 from Vercel: browser-style User-Agent and four
+# alternative RSS URLs all returned 403; the same feeds work from a home connection). They stay in the registry, are NOT fetched,
+# and show as "blocked from server" on the Sources panel.
+BLOCKED = {"globenewswire": "blocked from server: GlobeNewswire returns HTTP 403 to Vercel's IP addresses (all feed URLs and User-Agents tried)"}
 # Business Wire dropped at setup: its public RSS hangs/blocks automated requests (verified 2026-12-15), so it fails the
 # "allowed automated access" test. Its releases are mostly mirrored on the SEC 8-K feed and the other wires.
 # Never auto-added: social media, forums, rumour blogs, paywalled outlets
@@ -90,6 +94,10 @@ def fetch_all(s, since: datetime | None, budget=None) -> list[dict]:
     stats = []
     for src in s.execute(select(Source).where(Source.tier <= 2).order_by(Source.id)).scalars():
         if src.key not in FETCHERS:
+            continue
+        if src.key in BLOCKED:
+            src.last_status, src.last_error, src.last_checked, src.last_items = "blocked", BLOCKED[src.key], now(), 0
+            stats.append(dict(source=src.key, fetched=0, with_ticker=0, new=0, failure="", blocked=True))
             continue
         if budget and budget.expired():
             stats.append(dict(source=src.key, fetched=0, with_ticker=0, new=0, failure="skipped: time budget"))

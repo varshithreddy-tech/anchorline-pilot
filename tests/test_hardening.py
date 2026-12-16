@@ -1,0 +1,135 @@
+"""AI failure handling + hard banned-sector filter."""
+import pytest
+from ai import failures, llm, qualify
+from news import sectors
+from core import engine
+
+
+# ------------------------------------------------------------ sectors
+@pytest.mark.parametrize("sic,sector", [("3571", "Technology"), ("7372", "Technology"), ("3674", "Technology"), ("2834", "Healthcare"),
+                                         ("3841", "Healthcare"), ("8000", "Healthcare"), ("6021", "Financials"), ("6311", "Financials"),
+                                         ("1311", "Energy"), ("2911", "Energy"), ("4911", "Utilities"), ("6798", "Real Estate"),
+                                         ("2080", "Consumer Staples"), ("5812", "Consumer Discretionary"), ("4813", "Communication Services"),
+                                         ("3711", "Consumer Discretionary"), ("1040", "Materials"), ("3721", "Industrials"), ("", "Unknown")])
+def test_sic_to_sector(sic, sector):
+    assert sectors.sector_for_sic(sic) == sector
+
+
+def test_banned_match_rules():
+    tech = {"sic": "3571", "desc": "Electronic Computers", "sector": "Technology"}
+    assert sectors.banned_match(tech, ["Technology"])
+    assert sectors.banned_match(tech, ["tech"])                       # alias, case-insensitive
+    assert sectors.banned_match(tech, ["Energy", "Financials"]) is None
+    assert sectors.banned_match(tech, []) is None                     # no ban -> nothing blocked
+    assert sectors.banned_match({"sic": "2911", "desc": "Petroleum Refining", "sector": "Energy"}, ["petroleum"])   # matches SIC description
+    unknown = {"sic": "", "desc": "", "sector": "Unknown"}
+    assert "blocked to be safe" in sectors.banned_match(unknown, ["Energy"])   # unknown + active sector ban -> block
+    assert sectors.banned_match(unknown, []) is None                           # unknown + no ban -> fine
+
+
+def test_banned_reason_blocks_ticker_and_sector(monkeypatch):
+    monkeypatch.setattr(sectors, "lookup", lambda s, t, m=None: {"XOM": {"sic": "2911", "desc": "Petroleum Refining", "sector": "Energy"},
+                                                                  "AAPL": {"sic": "3571", "desc": "Electronic Computers", "sector": "Technology"},
+                                                                  "ZZZ": {"sector": "Unknown"}}[t])
+    cur = {"banned_sectors": ["Energy"], "banned_tickers": ["tsla"]}
+    assert engine.banned_reason(None, "TSLA", cur)[0] == "BANNED_TICKER"          # ticker ban is case-insensitive
+    assert engine.banned_reason(None, "XOM", cur)[0] == "BANNED_SECTOR"
+    assert engine.banned_reason(None, "AAPL", cur) is None
+    assert engine.banned_reason(None, "ZZZ", cur)[0] == "BANNED_SECTOR"           # unknown sector, ban active
+    assert engine.banned_reason(None, "ZZZ", {"banned_sectors": [], "banned_tickers": []}) is None
+
+
+def test_sector_lookup_failure_blocks_when_ban_active(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("SEC down")
+    monkeypatch.setattr(sectors, "lookup", boom)
+    assert engine.banned_reason(None, "AAPL", {"banned_sectors": ["Energy"]})[0] == "BANNED_SECTOR"
+
+
+# ------------------------------------------------------------ judge
+ITEM = dict(title="Acme wins contract", summary="s", text="", ticker="ACME", company="Acme", url="http://x/1",
+            published_at="2026-12-16T10:00:00+00:00", source="PR")
+
+
+def row(i, **kw):
+    d = dict(index=i, ticker="ACME", event_type="large_contract", is_new_information=True, is_fact_not_opinion=True, direction="positive",
+             materiality=4, reason="r", violates_constraints=False, constraint_note="")
+    d.update(kw)
+    return d
+
+
+def test_null_constraint_note_is_accepted(monkeypatch):
+    monkeypatch.setattr(llm, "generate_json", lambda *a, **k: {"results": [row(0, constraint_note=None, reason=None)]})
+    out = qualify.judge(None, [ITEM], {})
+    assert isinstance(out[0], qualify.Form) and out[0].constraint_note == ""
+
+
+def test_missing_rows_are_reasked_one_by_one(monkeypatch):
+    calls = []
+    def fake(s, model, purpose, prompt, schema=None, **k):
+        calls.append(prompt.count("### ITEM"))
+        return {"results": [row(0)]} if len(calls) == 1 else {"results": [row(0)]}
+    monkeypatch.setattr(llm, "generate_json", fake)
+    out = qualify.judge(None, [ITEM, ITEM, ITEM], {})
+    assert all(isinstance(v, qualify.Form) for v in out.values()) and calls[0] == 3 and calls[1:] == [1, 1]
+
+
+def test_persistent_failure_becomes_ai_failure_not_silence(monkeypatch):
+    def fake(*a, **k):
+        raise llm.LLMError("rate_limit_429", "quota")
+    monkeypatch.setattr(llm, "generate_json", fake)
+    out = qualify.judge(None, [ITEM, ITEM], {})
+    assert set(out) == {0, 1} and all(isinstance(v, qualify.AIFailure) and v.kind == "rate_limit_429" for v in out.values())
+
+
+# ------------------------------------------------------------ generate_json retries
+class FakeResp:
+    def __init__(self, text, finish="STOP"):
+        self.text = text
+        self.usage_metadata = None
+        self.prompt_feedback = None
+        self.candidates = [type("C", (), {"finish_reason": finish})()]
+
+
+class FakeModels:
+    def __init__(self, script):
+        self.script = list(script)
+        self.n = 0
+    def generate_content(self, **kw):
+        self.n += 1
+        x = self.script.pop(0)
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+
+def run_with(monkeypatch, script):
+    fm = FakeModels(script)
+    monkeypatch.setattr(llm, "client", lambda: type("Cl", (), {"models": fm})())
+    monkeypatch.setattr(llm.time, "sleep", lambda *_: None)
+    failures.LOG.clear()
+    return fm
+
+
+def test_429_backs_off_then_succeeds(monkeypatch):
+    fm = run_with(monkeypatch, [RuntimeError("429 RESOURCE_EXHAUSTED retryDelay: 2s"), FakeResp('{"ok": 1}')])
+    assert llm.generate_json(None, "m", "p", "x") == {"ok": 1} and fm.n == 2
+    assert failures.LOG[0]["kind"] == "rate_limit_429" and failures.LOG[0]["recovered"]
+
+
+def test_invalid_json_retried_once_only(monkeypatch):
+    fm = run_with(monkeypatch, [FakeResp("not json"), FakeResp('{"ok": 2}')])
+    assert llm.generate_json(None, "m", "p", "x") == {"ok": 2}
+    fm = run_with(monkeypatch, [FakeResp("bad"), FakeResp("still bad"), FakeResp('{"ok": 3}')])
+    with pytest.raises(llm.LLMError) as e:
+        llm.generate_json(None, "m", "p", "x")
+    assert e.value.kind == "invalid_json" and fm.n == 2                 # exactly one retry
+
+
+def test_truncated_and_safety(monkeypatch):
+    fm = run_with(monkeypatch, [FakeResp('{"a":', finish="MAX_TOKENS"), FakeResp('{"ok": 4}')])
+    assert llm.generate_json(None, "m", "p", "x") == {"ok": 4}
+    fm = run_with(monkeypatch, [FakeResp("", finish="SAFETY")])
+    with pytest.raises(llm.LLMError) as e:
+        llm.generate_json(None, "m", "p", "x")
+    assert e.value.kind == "safety_block" and fm.n == 1                 # not retried
