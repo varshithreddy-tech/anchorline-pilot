@@ -57,20 +57,27 @@ def domain_of(url: str) -> str:
 
 
 def source_for_item(s, base: Source, item: "RawItem") -> Source:  # noqa: F821
-    """Alpaca News links to many outlets: each unseen, allowed outlet domain becomes its own source at trust 0.3."""
+    """Items that arrive through the Alpaca News API always take the Alpaca News source (trust 0.7): no per-outlet sources.
+    Paywalled / social domains are still excluded. Only a link to a website OUTSIDE our feeds starts at 0.3 (see add_outside_source)."""
     if base.key != "alpaca_news":
         return base
     dom = domain_of(item.url)
-    if not dom or dom.endswith("alpaca.markets"):
-        return base
-    if any(dom == d or dom.endswith("." + d) for d in EXCLUDED_DOMAINS):
+    if dom and any(dom == d or dom.endswith("." + d) for d in EXCLUDED_DOMAINS):
         return None  # paywalled / social: not allowed
+    return base
+
+
+def add_outside_source(s, url: str) -> Source | None:
+    """A link found on a website that is not one of our feeds becomes its own source at the starting trust 0.3."""
+    dom = domain_of(url)
+    if not dom or any(dom == d or dom.endswith("." + d) for d in EXCLUDED_DOMAINS):
+        return None
     key = "web:" + dom
     src = s.execute(select(Source).where(Source.key == key)).scalar_one_or_none()
     if src is None:
         nt = config.defaults()["new_source_trust"]
         src = Source(key=key, name=dom, tier=3, kind="news_site", url="https://" + dom, trust=nt, start_trust=nt,
-                     auto_added=True, note="Auto-added: first seen as a link in Alpaca News; trust starts at 0.3")
+                     auto_added=True, note="Auto-added: link from a website outside our feeds; trust starts at 0.3")
         s.add(src)
         s.flush()
     return src

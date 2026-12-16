@@ -62,3 +62,16 @@ def fetch_detail(url: str, max_chars: int = 3500) -> tuple[list[str], str]:
 
 def relevant(items: list[str]) -> bool:
     return any(i in MOVE_ITEMS for i in items) if items else True
+
+
+ITEM_HINTS = {
+    "1.01": "entry into a material agreement; may be the first announcement of a deal",
+    "2.01": "completion of an acquisition/disposition; normally a deal ANNOUNCED EARLIER (not new unless terms changed)",
+    "2.02": "results of operations (earnings)",
+    "5.02": "officer/director change",
+    "8.01": "other events",
+}
+
+
+def item_hint(items: list[str]) -> str:
+    return "; ".join(f"{i} = {ITEM_HINTS[i]}" for i in items if i in ITEM_HINTS)

@@ -54,25 +54,49 @@ def kind_of(t, d):
     o, c = cal[d]
     return "preopen" if t < o else "open" if t < o + timedelta(minutes=30) else "close" if t > c - timedelta(minutes=30) else "intraday"
 
-# forms: stored, else AI now
-need = [(n, sr) for n, sr in tradable if n.id not in stored]
-print(f"{len([1 for n, _ in tradable if n.id in stored])} already AI-scored in the live run; {len(need)} never reached the AI (cap/filter/gate) -> filter + judge now")
-forms = {}
-if need:
-    keep = qualify.headline_filter(None, [{"title": n.title, "ticker": n.ticker, "source": sr.key} for n, sr in need])
-    short = [need[i] for i in keep][:60]
-    print(f"headline filter kept {len(short)} of {len(need)}")
-    its = [dict(title=n.title, summary=n.summary or "", text="", ticker=n.ticker, company=n.company or "", url=n.url,
-                published_at=aw(n.published_at).isoformat(), source=sr.name) for n, sr in short]
-    res = qualify.judge(None, its, cur)
-    for i, (n, sr) in enumerate(short):
+# forms: EVERY tradable item is judged now with the current prompt (no headline filter, no cap)
+from concurrent.futures import ThreadPoolExecutor
+from news import edgar
+alp_trust = None
+with session() as s:
+    alp_trust = s.execute(select(Source).where(Source.key == "alpaca_news")).scalar_one().trust
+def eff_trust(sr):                                     # outlets reached through Alpaca News take Alpaca News trust
+    return alp_trust if sr.key.startswith("web:") and sr.auto_added else sr.trust
+pre_rejected = collections.Counter(); pre = {}
+cand_items = []
+print(f"opening SEC filing pages for {sum(1 for n, sr in tradable if sr.key == 'sec_8k')} 8-Ks ...")
+for n, sr in tradable:
+    text, fitems = "", []
+    if sr.key == "sec_8k":
+        try:
+            fitems, text = edgar.fetch_detail(n.url)
+        except Exception:
+            pass
+        if fitems and not edgar.relevant(fitems):
+            pre[n.id] = "NOT_NEW_INFO(8-K items not market-moving)"; pre_rejected["8K_ITEMS_NOT_MARKET_MOVING"] += 1
+            continue
+    hint = edgar.item_hint(fitems)
+    cand_items.append((n, sr, dict(title=n.title, summary=(("8-K items: " + ", ".join(fitems) + (f" ({hint})" if hint else "") + ". ") if fitems else "") + (n.summary or ""),
+                text=text, ticker=n.ticker, company=n.company or "", url=n.url, published_at=aw(n.published_at).isoformat(), source=sr.name)))
+print(f"{len(cand_items)} items go to the AI ({dict(pre_rejected)} rejected before it); judging in batches of 3 ...")
+chunks = [cand_items[k:k + 6] for k in range(0, len(cand_items), 6)]
+def run(ch):
+    try:
+        return qualify.judge(None, [x[2] for x in ch], cur)
+    except Exception as e:
+        return {i: qualify.AIFailure("exc", str(e)) for i in range(len(ch))}
+with ThreadPoolExecutor(3) as ex:
+    outs = list(ex.map(run, chunks))
+forms = {}; ai_err = 0
+for ch, res in zip(chunks, outs):
+    for i, (n, sr, _) in enumerate(ch):
         f = res.get(i)
         if f is not None and not hasattr(f, "kind"):
             forms[n.id] = f.model_dump()
         else:
-            print("   AI_ERROR", n.ticker, f)
-for nid, c in stored.items():
-    forms[nid] = c.form
+            ai_err += 1
+print(f"AI forms: {len(forms)} ok, {ai_err} AI_ERROR; judge calls ~{(len(cand_items) + 2) // 3}")
+stored = {}
 
 # new-rule scoring
 out, rejected = [], collections.Counter()
@@ -90,18 +114,19 @@ for n, sr in tradable:
         d, kind, t = ns
     o, c = cal[d]
     fr = rules.session_freshness(pub, t, prev_close(d), o, c, kind, cur["freshness_steps"], cur["freshness_late"], cur["freshness_overnight"])
-    sc = rules.score(fm["materiality"], sr.trust, fr)
+    tr = eff_trust(sr)
+    sc = rules.score(fm["materiality"], tr, fr)
     why = None
     if fm["direction"] != "positive": why = "NOT_POSITIVE"
-    elif not fm["is_new_information"]: why = "NOT_NEW_INFO"
+    elif not fm["is_new_information"] or (fm.get("previously_announced") and not fm.get("terms_changed")): why = "NOT_NEW_INFO"
     elif not fm["is_fact_not_opinion"]: why = "NOT_FACT"
     elif fm["violates_constraints"]: why = "FREE_TEXT_CONSTRAINT"
     elif fm["materiality"] < cur["min_materiality"]: why = "MATERIALITY_TOO_LOW"
     elif sc < cur["score_bar"]: why = "SCORE_BELOW_BAR"
     rejected[why or "PASS"] += 1
     if why is None:
-        out.append(dict(day=d, kind=kind, t=t, n=n, sr=sr, fm=fm, fr=fr, sc=sc))
-print("decisions under the new rules:", dict(rejected))
+        out.append(dict(day=d, kind=kind, t=t, n=n, sr=sr, fm=fm, fr=fr, sc=sc, tr=tr))
+print("decisions under the new rules:", dict(rejected), "| rejected before AI:", dict(pre_rejected))
 
 # price-move + link checks for the survivors, one trade per ticker, max trades/day
 final, per_day, seen = [], collections.Counter(), set()
@@ -113,7 +138,16 @@ for x in sorted(out, key=lambda z: (z["day"], -z["sc"])):
     else:
         ref = md.reference_price_for_news(n.ticker, aw(n.published_at))
         px = md.price_at(n.ticker, max(t, cal[d][0]))
-        if ref and px and (px / ref - 1) * 100 > cur["max_move_since_news_pct"]:
+        fmx = x["fm"]
+        atr_, _, lc = md.atr_and_volume(n.ticker, 14)
+        if fmx.get("is_takeover_target") and not (fmx.get("offer_price_per_share") or 0) > 0:
+            note = "CAPPED_BY_OFFER (target of an offer, per-share price not stated: upside cannot be shown)"
+        elif fmx.get("is_takeover_target") and px and atr_:
+            stp = rules.stop_price(px, atr_, cur["stop_atr_mult"], cur["stop_min_pct"], cur["stop_max_pct"])
+            okc, up, need = rules.offer_cap_check(px, stp, fmx.get("offer_price_per_share") or 0, cur["target_r"])
+            if not okc: note = f"CAPPED_BY_OFFER (offer {fmx.get('offer_price_per_share')} - price {px:.2f} = {up:.2f} < {need:.2f})"
+        if note: pass
+        elif ref and px and (px / ref - 1) * 100 > cur["max_move_since_news_pct"]:
             note = f"ALREADY_MOVED_5PCT (+{(px / ref - 1) * 100:.1f}%)"
         else:
             ok, why = http.link_opens(n.url)
@@ -128,5 +162,5 @@ print(f"{'day':11}{'run':9}{'ticker':7}{'size':>5}{'score':>6}  mat trust fresh 
 for x in final:
     n = x["n"]
     flag = f"   -> BLOCKED: {x['note']}" if x["note"] else ""
-    print(f"{x['day']}  {x['kind']:8}{n.ticker:7}{size(x['sc']):>4.0f}%{x['sc']:>6.2f}   {x['fm']['materiality']}   {x['sr'].trust:.1f}  {x['fr']:.1f}   {x['sr'].key[:18]} | {n.title[:70]}{flag}")
+    print(f"{x['day']}  {x['kind']:8}{n.ticker:7}{size(x['sc']):>4.0f}%{x['sc']:>6.2f}   {x['fm']['materiality']}   {x['tr']:.1f}  {x['fr']:.1f}   {x['sr'].key[:18]} | {n.title[:70]}{flag}")
     print(f"{'':50}reason: {x['fm']['reason'][:150]}\n{'':50}link: {n.url}")

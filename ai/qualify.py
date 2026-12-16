@@ -26,6 +26,11 @@ class Form(BaseModel):
     published_at: str = ""
     violates_constraints: bool = False
     constraint_note: str = ""
+    previously_announced: bool = False      # completion / closing / approval of a deal or event announced earlier, or a repeat
+    terms_changed: bool = False             # ... but the terms are different from what was announced before
+    is_takeover_target: bool = False        # this company is the TARGET of an offer
+    offer_is_cash: bool = False
+    offer_price_per_share: float = 0.0      # cash offer price per share, 0 if not stated
 
 
 class _Out(BaseModel):
@@ -42,6 +47,11 @@ class _Out(BaseModel):
     reason: str
     violates_constraints: bool
     constraint_note: str
+    previously_announced: bool
+    terms_changed: bool
+    is_takeover_target: bool
+    offer_is_cash: bool
+    offer_price_per_share: float
 
 
 class _Batch(BaseModel):
@@ -60,6 +70,11 @@ class _Row(BaseModel):
     reason: str | None = ""
     violates_constraints: bool | None = False
     constraint_note: str | None = ""
+    previously_announced: bool | None = False
+    terms_changed: bool | None = False
+    is_takeover_target: bool | None = False
+    offer_is_cash: bool | None = False
+    offer_price_per_share: float | None = 0.0
 
 
 class AIFailure:
@@ -113,6 +128,9 @@ def _call(s, head: str, chunk: list[dict]) -> dict[int, Form]:
             it = chunk[row.index]
             d = row.model_dump(exclude={"index"})
             d.update(reason=d["reason"] or "", constraint_note=d["constraint_note"] or "", violates_constraints=bool(d["violates_constraints"]),
+                     previously_announced=bool(d["previously_announced"]), terms_changed=bool(d["terms_changed"]),
+                     is_takeover_target=bool(d["is_takeover_target"]), offer_is_cash=bool(d["offer_is_cash"]),
+                     offer_price_per_share=max(0.0, float(d["offer_price_per_share"] or 0)),
                      materiality=min(5, max(1, d["materiality"])), source_url=it["url"], published_at=it["published_at"],
                      event_type=d["event_type"] if d["event_type"] in EVENT_TYPES else "other", ticker=d["ticker"] or it["ticker"])
             got[row.index] = Form(**d)

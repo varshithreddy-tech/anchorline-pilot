@@ -151,3 +151,19 @@ def test_universe_gate_uses_consolidated_volume_and_rejects_foreign(monkeypatch)
     assert bad["PENNY"][0] == "PRICE_BELOW_MIN" and bad["THIN"][0] == "LOW_VOLUME"
     assert bad["NOTRADE"][0] == "NOT_TRADABLE" and bad["SALT.B"][0] == "NOT_US_LISTED"
     assert "NODATA" not in bad                                        # unknown -> the later per-item check decides
+
+
+def test_alpaca_news_outlets_take_alpaca_trust():
+    from types import SimpleNamespace as NS
+    from news import sources
+    base = NS(key="alpaca_news", trust=0.7)
+    it = NS(url="https://www.marketscreener.com/quote/x")
+    assert sources.source_for_item(None, base, it) is base                 # no per-outlet source at 0.3
+    assert sources.source_for_item(None, base, NS(url="https://www.wsj.com/a")) is None   # paywalled stays excluded
+    other = NS(key="sec_8k", trust=1.0)
+    assert sources.source_for_item(None, other, it) is other
+
+
+def test_item_hint_marks_completion_as_not_new():
+    from news import edgar
+    assert "ANNOUNCED EARLIER" in edgar.item_hint(["2.01", "9.01"])

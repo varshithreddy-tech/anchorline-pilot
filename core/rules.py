@@ -232,3 +232,11 @@ def validate_setting_change(key: str, value) -> tuple[bool, str]:
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def offer_cap_check(price: float, stop: float, offer: float, target_r: float = 1.5) -> tuple[bool, float, float]:
+    """Target of a CASH offer: the upside is capped at (offer - price). Returns (ok, upside, needed) where needed is the
+    1.5R target distance. ok is False when the upside is smaller than the target distance (decision CAPPED_BY_OFFER)."""
+    need = target_r * (price - stop)
+    up = offer - price
+    return up >= need, up, need

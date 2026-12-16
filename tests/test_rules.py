@@ -197,3 +197,11 @@ def test_previous_session_news_is_stale():
 def test_score_bar_floor_is_2_5():
     assert r.validate_setting_change("score_bar", 2.5)[0]
     assert not r.validate_setting_change("score_bar", 2.4)[0]
+
+
+def test_offer_cap_check():
+    # CRTO-style: cash offer 27.50, stock at 26.90, stop 2% below -> target distance 1.5 x 0.54 = 0.81 > upside 0.60 -> capped
+    ok, up, need = r.offer_cap_check(26.90, round(26.90 * 0.98, 2), 27.50, 1.5)
+    assert not ok and round(up, 2) == 0.60 and need > up
+    ok, up, need = r.offer_cap_check(20.0, 19.0, 24.0, 1.5)      # 4.00 upside vs 1.50 needed -> fine
+    assert ok

@@ -112,3 +112,17 @@ Deploy: Vercel (project root = this folder) with the env vars from `.env.example
 * **Email from the rules address that fails SPF/DKIM** is not ignored: it is marked `UNVERIFIED_SENDER`; only changes that make the rules stricter
   (lower cap, fewer trades, shorter holding, more cash, higher bar, pause, more bans) are applied, everything else is rejected, and both the
   acknowledgement and the daily report say so. Mail from any other sender is still ignored.
+
+## Round 2 refinements (16 Dec 2026)
+
+* **Not new information** (AI prompt + code): completion/closing of an announced deal, regulatory approval of an already-announced deal and repeats of
+  earlier news are `NOT_NEW_INFO` unless the terms changed (`previously_announced` / `terms_changed` in the form; 8-K Item 2.01 is flagged to the AI as
+  "normally announced earlier"). Prompt examples: Sysco/Jetro completion, Rocket Lab/Iridium FCC approval.
+* **Takeover targets** (`CAPPED_BY_OFFER`): if the company is the target of a cash offer, upside = offer price - current price. If that is smaller than
+  the 1.5R target distance, the trade is rejected (`core/rules.py: offer_cap_check`). A takeover target whose per-share price is not stated is also rejected (the upside cannot be shown).
+  The acquirer's side is judged normally.
+* **Alpaca News trust:** every item that arrives through the Alpaca News API takes the Alpaca News source trust (0.7); no per-outlet sources are created.
+  Only a link found on a website outside our feeds starts at 0.3 (`news/sources.py: add_outside_source`). Paywalled/social domains stay excluded.
+* **Every tradable item is scored.** The old pipeline had a headline pre-filter (60 items per run) and a 12-item judge cap per run, and only looked at
+  news from the last 12 hours, which discarded about 60% of tradable items and all overnight news older than 12 hours. Now there is no pre-filter and no
+  item cap; the 240 s run budget is the only limit and unfinished items stay `NEW` for the next run. News since the previous session close is eligible.

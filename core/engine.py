@@ -11,9 +11,8 @@ from core.config import env
 from storage.db import init_db, kv_get, kv_set, session
 from storage.models import Candidate, EmailMsg, NewsItem, RunLog, Snapshot, Source, Trade, now
 
-MAX_FILTER_ITEMS = 60
-MAX_JUDGE_ITEMS = 12
-MAX_DETAIL_FETCH = 12
+MAX_DETAIL_FETCH = 40      # SEC filing pages opened per run (rate-limited, budgeted)
+JUDGE_CHUNK = 6            # items per budget check; the model call itself is batched by 3
 STALE_RUN_MINUTES = 10
 
 
@@ -256,7 +255,10 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
     sources.dedupe_recent(s)
     stats["read"] = sum(x["fetched"] for x in stats["sources"])
     stats["errors"] += [f"{x['source']}: {x['failure']}" for x in stats["sources"] if x["failure"]]
-    cutoff = now() - timedelta(hours=12)
+    # everything published since the previous regular-session close can still matter (overnight news counts as fresh at the open)
+    pc = ctx.get("prev_close_utc")
+    cutoff = min(now() - timedelta(hours=12), pc) if pc else now() - timedelta(hours=24)
+    cutoff = max(cutoff, now() - timedelta(hours=96))
     rows = s.execute(select(NewsItem).where(NewsItem.status == "NEW", NewsItem.ticker.is_not(None), NewsItem.published_at >= cutoff)
                      .order_by(NewsItem.published_at.desc())).scalars().all()
     rows.sort(key=lambda r: (r.source.tier, -(r.published_at if r.published_at.tzinfo else r.published_at.replace(tzinfo=timezone.utc)).timestamp()))
@@ -284,49 +286,48 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
         work = keep_rows
     except Exception as e:  # noqa: BLE001
         stats["errors"].append(f"universe gate skipped: {e}"[:160])
-    work = work[:MAX_FILTER_ITEMS]
+    # EVERY tradable item is scored: no headline pre-filter and no per-run item cap. The run budget is the only limit;
+    # anything not reached stays NEW and is picked up first by the next run.
+    stats["scored"] = 0
     if not work or ctx["budget"].expired(60):
+        stats["backlog"] = len(work)
         return stats
-    try:
-        keep = qualify.headline_filter(s, [{"title": r.title, "ticker": r.ticker, "source": r.source.key} for r in work])
-    except Exception as e:  # noqa: BLE001
-        stats["errors"].append(f"headline filter failed: {e}"[:200])
-        return stats
-    short = []
-    for i, r in enumerate(work):
-        if i in keep and len(short) < MAX_JUDGE_ITEMS:
-            short.append(r)
-        elif i not in keep:
-            r.status = "FILTERED_OUT"
-    items = []
-    fetched = 0
-    for r in short:
-        text, filing_items = "", []
-        if r.source.key == "sec_8k" and fetched < MAX_DETAIL_FETCH and not ctx["budget"].expired(90):
-            try:
-                filing_items, text = edgar.fetch_detail(r.url)
-                fetched += 1
-            except Exception as e:  # noqa: BLE001
-                stats["errors"].append(f"edgar detail {r.ticker}: {e}"[:120])
-            if filing_items and not edgar.relevant(filing_items):
-                _reject(s, r, ctx, "NOT_NEW_INFO", f"8-K items {filing_items} are not market-moving events")
-                continue
-        items.append(dict(row=r, title=r.title, summary=(("8-K items: " + ", ".join(filing_items) + ". ") if filing_items else "") + r.summary,
-                          text=text, ticker=r.ticker, company=r.company, url=r.url, published_at=r.published_at.isoformat(),
-                          source=r.source.name))
-    if not items or ctx["budget"].expired(45):
-        return stats
-    try:
-        forms = qualify.judge(s, items, cur)
-    except Exception as e:  # noqa: BLE001
-        stats["errors"].append(f"judge failed: {e}"[:200])
-        return stats
-    s.commit()
     held_warn = []
-    for idx, it in enumerate(items):
-        r = it["row"]
-        r.status = "SCORED"
-        decide_and_act(s, ctx, cur, r, forms.get(idx), queue_only, stats, held_warn)
+    for k in range(0, len(work), JUDGE_CHUNK):
+        if ctx["budget"].expired(50):
+            break
+        items = []
+        for r in work[k:k + JUDGE_CHUNK]:
+            text, filing_items = "", []
+            if r.source.key == "sec_8k" and stats.get("_details", 0) < MAX_DETAIL_FETCH and not ctx["budget"].expired(90):
+                try:
+                    filing_items, text = edgar.fetch_detail(r.url)
+                    stats["_details"] = stats.get("_details", 0) + 1
+                except Exception as e:  # noqa: BLE001
+                    stats["errors"].append(f"edgar detail {r.ticker}: {e}"[:120])
+                if filing_items and not edgar.relevant(filing_items):
+                    _reject(s, r, ctx, "NOT_NEW_INFO", f"8-K items {filing_items} are not market-moving events")
+                    continue
+            hint = edgar.item_hint(filing_items)
+            items.append(dict(row=r, title=r.title, summary=(("8-K items: " + ", ".join(filing_items) + (f" ({hint})" if hint else "") + ". ") if filing_items else "") + r.summary,
+                              text=text, ticker=r.ticker, company=r.company, url=r.url, published_at=r.published_at.isoformat(),
+                              source=r.source.name))
+        if not items:
+            continue
+        try:
+            forms = qualify.judge(s, items, cur)
+        except Exception as e:  # noqa: BLE001
+            stats["errors"].append(f"judge failed: {e}"[:200])
+            break
+        s.commit()
+        for idx, it in enumerate(items):
+            r = it["row"]
+            r.status = "SCORED"
+            decide_and_act(s, ctx, cur, r, forms.get(idx), queue_only, stats, held_warn)
+            stats["scored"] += 1
+        s.commit()
+    stats["backlog"] = sum(1 for r in work if r.status == "NEW")
+    stats.pop("_details", None)
     if held_warn:
         k = f"warnings:{ctx['day']}"
         kv_set(s, k, {"items": (kv_get(s, k, {"items": []})["items"]) + held_warn})
@@ -380,6 +381,8 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
         return _reject(s, r, ctx, "NOT_POSITIVE", f"direction {form.direction}; long-only", fd, **kw)
     if not form.is_new_information:
         return _reject(s, r, ctx, "NOT_NEW_INFO", "not new information", fd, **kw)
+    if form.previously_announced and not form.terms_changed:
+        return _reject(s, r, ctx, "NOT_NEW_INFO", "completion / approval / repeat of something already announced, terms unchanged", fd, **kw)
     if not form.is_fact_not_opinion:
         return _reject(s, r, ctx, "NOT_FACT", "opinion, not a verifiable fact", fd, **kw)
     if form.violates_constraints:
@@ -411,6 +414,14 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
         return _reject(s, r, ctx, "PRICE_BELOW_MIN", f"price {price:.2f} < {cur['min_price']}", fd, **kw)
     if avgvol < cur["min_avg_volume"]:
         return _reject(s, r, ctx, "LOW_VOLUME", f"avg volume {avgvol:,.0f} < {cur['min_avg_volume']:,}", fd, **kw)
+    if form.is_takeover_target:       # cash, or cash + rights: upside is capped at the offer; if the price is not stated it cannot be shown
+        stop_ = rules.stop_price(price, atr, cur["stop_atr_mult"], cur["stop_min_pct"], cur["stop_max_pct"])
+        if form.offer_price_per_share <= 0:
+            return _reject(s, r, ctx, "CAPPED_BY_OFFER", "target of an offer whose per-share price is not stated: upside cannot be shown", fd, **kw)
+        ok_, up, need = rules.offer_cap_check(price, stop_, form.offer_price_per_share, cur["target_r"])
+        if not ok_:
+            return _reject(s, r, ctx, "CAPPED_BY_OFFER",
+                           f"cash offer {form.offer_price_per_share:.2f} - price {price:.2f} = upside {up:.2f} < target distance {need:.2f} ({cur['target_r']}R)", fd, **kw)
     ref = md.reference_price_for_news(r.ticker, r.published_at)
     if ref and (price / ref - 1) * 100 > cur["max_move_since_news_pct"]:
         return _reject(s, r, ctx, "ALREADY_MOVED_5PCT", f"up {(price / ref - 1) * 100:.1f}% since the news (ref {ref:.2f} -> {price:.2f})", fd, **kw)
