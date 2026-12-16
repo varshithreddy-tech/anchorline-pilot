@@ -1,9 +1,10 @@
 {% extends "base.html" %}{% block title %}Candidates — Anchorline pilot{% endblock %}{% block content %}
+{% set SKIP = ["NOT_POSITIVE","NOT_NEW_INFO","NOT_FACT","SCORE_BELOW_BAR","MATERIALITY_TOO_LOW","FILTERED_OUT","LOW_VOLUME","PRICE_BELOW_MIN","NOT_US_LISTED","SOURCE_MUTED"] %}
 <h1>Screening</h1><p class="muted">Every news item the system scored, and exactly why it did or did not become a trade.</p>
 <form method="get" class="card">Date <select name="day"><option value="">all</option>{% for d in days %}<option {{ 'selected' if d==sel_day }}>{{ d }}</option>{% endfor %}</select>
 Decision <select name="decision"><option value="">all</option>{% for d in decisions %}<option {{ 'selected' if d==sel_dec }}>{{ d }}</option>{% endfor %}</select> <button>Filter</button></form>
-<div class="card"><b>AI health, last 24 h:</b> {{ health.calls }} model calls · {{ health.failures }} failed attempts ({{ health.recovered }} recovered by retry) ·
-{{ health.ai_error }} of {{ health.scored }} scored items ended as <span class="tag">AI_ERROR</span> ({{ '%.1f'|format(health.rate) }}%).
+<div class="card"><b>{% set hs = "r" if health.ai_error else ("a" if health.failures else "g") %}<span class="dot {{ hs }}"></span>AI health, last 24 h:</b> <span class="dot g"></span>{{ health.calls }} model calls · <span class="dot {{ "a" if health.failures else "g" }}"></span>{{ health.failures }} failed attempts ({{ health.recovered }} recovered by retry) ·
+<span class="dot {{ "r" if health.ai_error else "g" }}"></span>{{ health.ai_error }} of {{ health.scored }} scored items ended as <span class="tag">AI_ERROR</span> ({{ '%.1f'|format(health.rate) }}%).
 {% if health.by_kind %}<br><span class="muted">Failure kinds: {% for k, v in health.by_kind.items() %}{{ k }} × {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</div>
 <details><summary>What each decision means</summary><div class="tw"><table>{% for code, why in legend %}<tr><td><span class="tag {{ 'traded' if code=='TRADED' }}">{{ code }}</span></td><td>{{ why }}</td></tr>{% endfor %}</table></div></details>
 <h2>Daily counts: items read → candidates scored → traded</h2>
@@ -15,6 +16,6 @@ Decision <select name="decision"><option value="">all</option>{% for d in decisi
 <td><a href="{{ c.news.url }}" target="_blank" rel="noopener">{{ c.news.title[:140] }}</a></td><td>{{ c.form.event_type or '' }}</td>
 <td>{% if c.form %}new: {{ c.form.is_new_information }}, fact: {{ c.form.is_fact_not_opinion }}, {{ c.form.direction }}, materiality {{ c.form.materiality }}<br><span class="muted">{{ c.form.reason }}</span>{% endif %}</td>
 <td>{{ '%.2f'|format(c.trust) }}</td><td>{{ c.freshness }}</td><td>{{ '%.2f'|format(c.score) }}</td>
-<td><span class="tag {{ 'traded' if c.decision=='TRADED' else 'queued' if c.decision=='QUEUED' }}">{{ c.decision }}</span><br><span class="muted">{{ c.detail }}</span></td></tr>
+<td>{% if c.decision in ['TRADED','QUEUED'] %}<span class="pill buy">BUY</span>{% elif c.decision in SKIP %}<span class="pill skip">SKIP</span>{% else %}<span class="pill reject">REJECT</span>{% endif %}<span class="code">{{ c.decision }}</span><span class="muted">{{ c.detail }}</span></td></tr>
 {% else %}<tr><td colspan="10" class="muted">Nothing scored yet.</td></tr>{% endfor %}</table></div>
 <p><a href="/karthik">← Karthik's page</a></p>{% endblock %}
