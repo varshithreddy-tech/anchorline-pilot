@@ -124,6 +124,9 @@ def process(s, msg: inbox.Msg, parse_fn) -> Outcome:
     """Persists the email row and returns the outcome. parse_fn(subject, body) -> ai.parse_email.Parsed."""
     if s.query(EmailMsg).filter(EmailMsg.message_id == msg.message_id).first():
         return Outcome("DUPLICATE", handling="already processed")
+    from storage.db import kv_get
+    if msg.message_id in set((kv_get(s, "pre_pilot_message_ids") or {}).get("ids", [])):
+        return Outcome("DUPLICATE", handling="build-time test mail from before the pilot (listed by the reset script)")
     kind, why = classify_sender(msg)
     trusted = kind != "UNTRUSTED"
     row = EmailMsg(message_id=msg.message_id, sender=msg.sender, subject=msg.subject, body=msg.body[:4000],

@@ -95,6 +95,9 @@ def us_assets() -> dict:
     return _assets
 
 
+LAST_CLOSE: dict[str, float] = {}      # filled by universe_check, reused for market cap
+
+
 def universe_check(tickers: list[str], cur: dict) -> dict[str, tuple[str, str]]:
     """Cheap gate BEFORE any AI call. Returns {ticker: (decision_code, detail)} for tickers that can never trade
     (not US-listed on Alpaca, not tradable, price under the minimum, average volume under the floor, no price data)."""
@@ -128,6 +131,7 @@ def universe_check(tickers: list[str], cur: dict) -> dict[str, tuple[str, str]]:
         if not b:
             continue          # unknown: let the later per-item check decide
         last = float(b[-1].close)
+        LAST_CLOSE[t] = last
         vols = [float(x.volume) for x in b][-20:]
         avg = sum(vols) / len(vols)
         if last < cur["min_price"]:

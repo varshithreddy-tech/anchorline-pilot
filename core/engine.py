@@ -286,6 +286,19 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
         work = keep_rows
     except Exception as e:  # noqa: BLE001
         stats["errors"].append(f"universe gate skipped: {e}"[:160])
+    # blank-check / shell companies (SIC 6770): never traded, never sent to the AI
+    from news import sectors as _sec
+    keep_rows = []
+    for r in work:
+        try:
+            info = _sec.lookup(s, r.ticker)
+        except Exception:  # noqa: BLE001
+            info = {}
+        if str(info.get("sic") or "") == "6770":
+            _reject(s, r, ctx, "SHELL_COMPANY", f"blank-check / shell company (SIC 6770 {info.get('desc', '')}): never traded")
+        else:
+            keep_rows.append(r)
+    work = keep_rows
     # EVERY tradable item is scored: no headline pre-filter and no per-run item cap. The run budget is the only limit;
     # anything not reached stays NEW and is picked up first by the next run.
     stats["scored"] = 0
@@ -293,6 +306,7 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
         stats["backlog"] = len(work)
         return stats
     held_warn = []
+    judged: list = []
     for k in range(0, len(work), JUDGE_CHUNK):
         if ctx["budget"].expired(50):
             break
@@ -308,10 +322,17 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
                 if filing_items and not edgar.relevant(filing_items):
                     _reject(s, r, ctx, "NOT_NEW_INFO", f"8-K items {filing_items} are not market-moving events")
                     continue
+            from broker import market_data as _md
+            from news import fundamentals
+            try:
+                mc = fundamentals.market_cap(s, r.ticker, _md.LAST_CLOSE.get(r.ticker))
+            except Exception:  # noqa: BLE001
+                mc = None
+            ctx.setdefault("mcap", {})[r.ticker] = mc
             hint = edgar.item_hint(filing_items)
             items.append(dict(row=r, title=r.title, summary=(("8-K items: " + ", ".join(filing_items) + (f" ({hint})" if hint else "") + ". ") if filing_items else "") + r.summary,
                               text=text, ticker=r.ticker, company=r.company, url=r.url, published_at=r.published_at.isoformat(),
-                              source=r.source.name))
+                              source=r.source.name, market_cap=mc))
         if not items:
             continue
         try:
@@ -321,17 +342,37 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
             break
         s.commit()
         for idx, it in enumerate(items):
-            r = it["row"]
-            r.status = "SCORED"
-            decide_and_act(s, ctx, cur, r, forms.get(idx), queue_only, stats, held_warn)
-            stats["scored"] += 1
-        s.commit()
+            it["row"].status = "SCORED"
+            judged.append((it["row"], forms.get(idx)))
+    # highest score first: the daily slots are filled best-first, not in arrival order
+    judged.sort(key=lambda p_: -_prelim_score(p_[0], p_[1], ctx, cur))
+    for r, form in judged:
+        decide_and_act(s, ctx, cur, r, form, queue_only, stats, held_warn)
+        stats["scored"] += 1
+    s.commit()
     stats["backlog"] = sum(1 for r in work if r.status == "NEW")
     stats.pop("_details", None)
     if held_warn:
         k = f"warnings:{ctx['day']}"
         kv_set(s, k, {"items": (kv_get(s, k, {"items": []})["items"]) + held_warn})
     return stats
+
+
+def _eff_materiality(form, ticker: str, ctx) -> int:
+    """Size vs company: a contract / purchase agreement worth under 2% of market cap cannot have materiality >= 3 (code backs the prompt)."""
+    mc = (ctx.get("mcap") or {}).get(ticker)
+    if form.contract_value_usd and mc and form.contract_value_usd < 0.02 * mc:
+        return min(form.materiality, 2)
+    return form.materiality
+
+
+def _prelim_score(r, form, ctx, cur) -> float:
+    if form is None or hasattr(form, "kind"):
+        return -1.0
+    pub = r.published_at if r.published_at.tzinfo else r.published_at.replace(tzinfo=timezone.utc)
+    fr = rules.session_freshness(pub, now(), ctx.get("prev_close_utc"), ctx["open_utc"], ctx["close_utc"], ctx.get("job", ""),
+                                 cur["freshness_steps"], cur.get("freshness_late", 0.5), cur.get("freshness_overnight", 1.0))
+    return rules.score(_eff_materiality(form, r.ticker, ctx), r.source.trust, fr)
 
 
 def banned_reason(s, ticker: str, cur) -> tuple[str, str] | None:
@@ -371,7 +412,8 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
     pub = r.published_at if r.published_at.tzinfo else r.published_at.replace(tzinfo=timezone.utc)
     fr = rules.session_freshness(pub, now(), ctx.get("prev_close_utc"), ctx["open_utc"], ctx["close_utc"], ctx.get("job", ""),
                                  cur["freshness_steps"], cur.get("freshness_late", 0.5), cur.get("freshness_overnight", 1.0))
-    sc = rules.score(form.materiality, r.source.trust, fr)
+    mat = _eff_materiality(form, r.ticker, ctx)
+    sc = rules.score(mat, r.source.trust, fr)
     kw = dict(trust=r.source.trust, freshness=fr, score=sc)
     stats["candidates"] += 1
     held = s.execute(select(Trade).where(Trade.ticker == r.ticker, Trade.status.in_(["QUEUED", "SUBMITTED", "OPEN", "CLOSING"]))).scalars().first()
@@ -387,11 +429,12 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
         return _reject(s, r, ctx, "NOT_FACT", "opinion, not a verifiable fact", fd, **kw)
     if form.violates_constraints:
         return _reject(s, r, ctx, "FREE_TEXT_CONSTRAINT", form.constraint_note or "violates a committee constraint", fd, **kw)
-    if form.materiality < cur.get("min_materiality", 3):
-        return _reject(s, r, ctx, "MATERIALITY_TOO_LOW", f"materiality {form.materiality} < {cur.get('min_materiality', 3)}: never trades", fd, **kw)
+    if mat < cur.get("min_materiality", 3):
+        extra = f" (AI said {form.materiality}; contract ${form.contract_value_usd:,.0f} is under 2% of market cap)" if mat != form.materiality else ""
+        return _reject(s, r, ctx, "MATERIALITY_TOO_LOW", f"materiality {mat} < {cur.get('min_materiality', 3)}: never trades{extra}", fd, **kw)
     if sc < cur["score_bar"]:
         return _reject(s, r, ctx, "SCORE_BELOW_BAR",
-                       f"score {sc:.2f} = materiality {form.materiality} x trust {r.source.trust:.2f} x freshness {fr} < bar {cur['score_bar']}", fd, **kw)
+                       f"score {sc:.2f} = materiality {mat} x trust {r.source.trust:.2f} x freshness {fr} < bar {cur['score_bar']}", fd, **kw)
     if cur.get("pause_trading"):
         return _reject(s, r, ctx, "PAUSED", "trading paused by rule", fd, **kw)
     pilot_end = env("PILOT_END")
@@ -425,6 +468,10 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
     ref = md.reference_price_for_news(r.ticker, r.published_at)
     if ref and (price / ref - 1) * 100 > cur["max_move_since_news_pct"]:
         return _reject(s, r, ctx, "ALREADY_MOVED_5PCT", f"up {(price / ref - 1) * 100:.1f}% since the news (ref {ref:.2f} -> {price:.2f})", fd, **kw)
+    from news import links as _links
+    oka, whya = _links.article_check(r.url)
+    if not oka:
+        return _reject(s, r, ctx, "LINK_NOT_ARTICLE", f"link is not the article/filing/press release itself: {whya} ({r.url})", fd, **kw)
     okl, whyl = http.link_opens(r.url)
     if not okl:
         return _reject(s, r, ctx, "LINK_NOT_OPEN", f"news link does not open: {whyl}", fd, **kw)

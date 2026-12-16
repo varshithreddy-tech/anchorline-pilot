@@ -167,3 +167,31 @@ def test_alpaca_news_outlets_take_alpaca_trust():
 def test_item_hint_marks_completion_as_not_new():
     from news import edgar
     assert "ANNOUNCED EARLIER" in edgar.item_hint(["2.01", "9.01"])
+
+
+def test_link_article_check():
+    from news import links
+    assert not links.article_check("https://stocknewslive.com/theme/ai-semiconductors/")[0]
+    assert not links.article_check("https://www.barchart.com/")[0]
+    assert not links.article_check("https://finance.example.com/quote/AAPL")[0]
+    assert links.article_check("https://www.sec.gov/Archives/edgar/data/1/2/3-index.htm")[0]
+    assert not links.article_check("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany")[0]
+    assert links.article_check("https://www.prnewswire.com/news-releases/fda-approves-grails-galleri-as-the-first-302968104.html")[0]
+    assert links.article_check("https://www.barchart.com/press-releases/9309089/applovin-submits-binding-offer-to-acquire-criteo")[0]
+
+
+def test_known_publisher_and_trust_rule():
+    from types import SimpleNamespace as NS
+    from news import links, sources
+    assert links.is_known_publisher("benzinga.com") and links.is_known_publisher("ir.acme.com") and links.is_known_publisher("investors.acme.com")
+    assert not links.is_known_publisher("stocknewslive.com")
+    assert sources.source_for_item(None, NS(key="alpaca_news", trust=0.7), NS(url="https://www.benzinga.com/news/x-y-z")).trust == 0.7
+
+
+def test_contract_under_two_percent_of_market_cap_is_capped():
+    from core import engine
+    from types import SimpleNamespace as NS
+    f = NS(materiality=4, contract_value_usd=15e6)
+    assert engine._eff_materiality(f, "QBTS", {"mcap": {"QBTS": 8e9}}) == 2
+    assert engine._eff_materiality(NS(materiality=4, contract_value_usd=500e6), "QBTS", {"mcap": {"QBTS": 8e9}}) == 4
+    assert engine._eff_materiality(f, "QBTS", {}) == 4          # market cap unknown -> AI's rating stands

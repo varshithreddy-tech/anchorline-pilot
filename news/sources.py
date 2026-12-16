@@ -57,14 +57,17 @@ def domain_of(url: str) -> str:
 
 
 def source_for_item(s, base: Source, item: "RawItem") -> Source:  # noqa: F821
-    """Items that arrive through the Alpaca News API always take the Alpaca News source (trust 0.7): no per-outlet sources.
-    Paywalled / social domains are still excluded. Only a link to a website OUTSIDE our feeds starts at 0.3 (see add_outside_source)."""
+    """Alpaca News items from a known publisher (Benzinga, Reuters, AP, the wires, sec.gov, fda.gov, company IR sites) take the Alpaca News
+    trust (0.7). An unknown domain becomes its own source at trust 0.3. Paywalled / social domains are excluded."""
+    from news import links
     if base.key != "alpaca_news":
         return base
     dom = domain_of(item.url)
     if dom and any(dom == d or dom.endswith("." + d) for d in EXCLUDED_DOMAINS):
         return None  # paywalled / social: not allowed
-    return base
+    if not dom or links.is_known_publisher(dom):
+        return base
+    return add_outside_source(s, item.url) if s is not None else base
 
 
 def add_outside_source(s, url: str) -> Source | None:

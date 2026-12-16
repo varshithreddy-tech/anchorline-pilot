@@ -31,6 +31,7 @@ class Form(BaseModel):
     is_takeover_target: bool = False        # this company is the TARGET of an offer
     offer_is_cash: bool = False
     offer_price_per_share: float = 0.0      # cash offer price per share, 0 if not stated
+    contract_value_usd: float = 0.0         # $ value of a contract / purchase agreement / order, 0 if none or not stated
 
 
 class _Out(BaseModel):
@@ -52,6 +53,7 @@ class _Out(BaseModel):
     is_takeover_target: bool
     offer_is_cash: bool
     offer_price_per_share: float
+    contract_value_usd: float
 
 
 class _Batch(BaseModel):
@@ -75,6 +77,7 @@ class _Row(BaseModel):
     is_takeover_target: bool | None = False
     offer_is_cash: bool | None = False
     offer_price_per_share: float | None = 0.0
+    contract_value_usd: float | None = 0.0
 
 
 class AIFailure:
@@ -111,7 +114,7 @@ def _body(chunk: list[dict]) -> str:
     out = []
     for j, x in enumerate(chunk):
         out.append(f"### ITEM {j}\nticker: {x['ticker']} ({x.get('company', '')})\nsource: {x['source']}\npublished: {x['published_at']}\n"
-                   f"url: {x['url']}\nheadline: {x['title']}\nsummary: {x.get('summary', '')[:1200]}\ntext: {x.get('text', '')[:3000]}")
+                   f"market cap: {('$%.2f billion' % (x['market_cap'] / 1e9)) if x.get('market_cap') else 'unknown'}\nurl: {x['url']}\nheadline: {x['title']}\nsummary: {x.get('summary', '')[:1200]}\ntext: {x.get('text', '')[:3000]}")
     return "\n\n".join(out)
 
 
@@ -131,6 +134,7 @@ def _call(s, head: str, chunk: list[dict]) -> dict[int, Form]:
                      previously_announced=bool(d["previously_announced"]), terms_changed=bool(d["terms_changed"]),
                      is_takeover_target=bool(d["is_takeover_target"]), offer_is_cash=bool(d["offer_is_cash"]),
                      offer_price_per_share=max(0.0, float(d["offer_price_per_share"] or 0)),
+                     contract_value_usd=max(0.0, float(d["contract_value_usd"] or 0)),
                      materiality=min(5, max(1, d["materiality"])), source_url=it["url"], published_at=it["published_at"],
                      event_type=d["event_type"] if d["event_type"] in EVENT_TYPES else "other", ticker=d["ticker"] or it["ticker"])
             got[row.index] = Form(**d)

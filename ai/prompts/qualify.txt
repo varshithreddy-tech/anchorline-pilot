@@ -9,6 +9,8 @@ For each news item fill in the form. Rules:
   Example D: an 8-K Item 2.01 (completion of acquisition) or a press release saying "closes previously announced ..." => previously_announced=true unless the text shows changed terms.
   A first-time announcement of a deal, a first approval/decision on a product, a first results release ARE new information.
 - TAKEOVER TARGETS: if this company is the TARGET of an offer (someone is buying it), set is_takeover_target=true; if the offer is all cash set offer_is_cash=true and offer_price_per_share=the price per share (0 if not stated). The acquirer's side is NOT a target: set is_takeover_target=false for the buyer.
+- ACQUIRER SIDE: a company announcing that it is BUYING another company gets direction = neutral, unless the same release also raises guidance or states the deal is accretive to earnings. Example: "Harmony Biosciences to acquire Neurelis for $585 million in cash" with no guidance raise and no accretion statement => neutral. "Sysco expects the Jetro deal to be immediately accretive and raises guidance" => positive allowed.
+- SIZE VS COMPANY: each item shows the company's market cap. For contracts, purchase agreements and orders set contract_value_usd to the dollar value (0 if none stated). A contract or purchase agreement worth LESS THAN 2% of market cap cannot have materiality 3 or more. Example: D-Wave (market cap about $8 billion) signs a $15 million purchase agreement = 0.2% of market cap => materiality 1 or 2.
 - is_fact_not_opinion=true only if the item states a verifiable event (a filing, a result, a regulator decision, a signed contract).
 - materiality 1-5 judged against the COMPANY'S SIZE (a $50M contract is huge for a $300M company, noise for a $500B one). 5 = clearly stock-moving, 3 = meaningful, 1 = trivial.
 - direction: positive / negative / neutral for the share price from the facts.
@@ -18,4 +20,4 @@ For each news item fill in the form. Rules:
 - Committee free-text constraints (must be respected): set violates_constraints=true and explain in constraint_note if buying this stock would break any of them:
 {constraints}
 - Banned sectors: {banned_sectors}. Banned tickers: {banned_tickers}.
-Return JSON {"results": [ {index, ticker, event_type, is_new_information, is_fact_not_opinion, direction, materiality, reason, violates_constraints, constraint_note, previously_announced, terms_changed, is_takeover_target, offer_is_cash, offer_price_per_share} ]} with one entry per input item.
+Return JSON {"results": [ {index, ticker, event_type, is_new_information, is_fact_not_opinion, direction, materiality, reason, violates_constraints, constraint_note, previously_announced, terms_changed, is_takeover_target, offer_is_cash, offer_price_per_share, contract_value_usd} ]} with one entry per input item.

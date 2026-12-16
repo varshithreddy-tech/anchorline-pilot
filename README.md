@@ -27,25 +27,27 @@ Alpaca is queried before any retry. Add `&force=1` to run a job outside its wind
 Non-trading days and dates outside `PILOT_START..PILOT_END`: only the inbox is checked.
 
 **Time limit:** Vercel Python functions accept `maxDuration` up to 300 s (set in `vercel.json`). Each run has a 240 s budget (`RUN_BUDGET_SECONDS`),
-caps items per run (60 headlines filtered, 12 judged, 12 filing pages fetched) and batches LLM calls; leftover news is picked up by the next run.
+scores every tradable item (no headline pre-filter, no item cap), batches LLM calls by 3 and stops at the budget; unfinished items stay `NEW` and are picked up first by the next run.
 
 ## The rules (numbers live in the versioned `settings` table; `config/settings_defaults.json` holds the starting values)
-* **Sources** (`news/`): SEC EDGAR 8-K Atom feed (tier 1, trust 1.0; the SEC User-Agent uses `SYSTEM_EMAIL`), PR Newswire RSS (tier 1, 1.0; GlobeNewswire is **blocked from server**, see below),
-  FDA press releases RSS (tier 1, 1.0), Alpaca News API (tier 2, 0.7). Outlet domains first seen in Alpaca News links are added automatically at trust 0.3
-  (never social media, forums or paywalled domains). Business Wire's RSS was **dropped at setup**: it hangs on automated requests. BLS/Fed releases are background only
-  (the `major_release_day` setting reduces size by one tier). Tickers come from SEC `company_tickers.json` (cached). Duplicates keep the earliest original, preferring filings and press releases.
-* **Qualification:** Gemini (official `google-genai` SDK, `GEMINI_API_KEY`) fills a Pydantic-validated form (prompt: `ai/prompts/qualify.txt`; the fast model filters headlines, `MODEL_JUDGE` (default `gemini-3.8-flash`; the 2.5 models are closed to new keys) scores shortlisted items).
-  Code computes `score = materiality × trust × freshness` (freshness 1.0 under 30 min, 0.7 under 2 h, 0.4 under 12 h, else 0). A trade needs: positive direction (long only), new information, fact not opinion,
-  score ≥ 3.0, tradable, price ≥ $5, average volume ≥ 500k, not already up >5% since the news, not already held, a news link that opens, and every portfolio rule. Rejections store the exact rule (e.g. `SCORE_BELOW_BAR`).
-* **Sizing:** score ≥ 5 → 8%, ≥ 4 → 6%, ≥ 3 → 4% of equity; hard cap 8% (committee limit 10%, enforced in code even if an email asks for more). Whole shares, sized from **cash**, at least 10% cash kept.
-* **Stop and target:** stop = entry − 1.5×ATR(14), clamped 2–6% below entry; target = entry + 1.5×(entry − stop). One bracket order (market entry + stop + take-profit) with `time_in_force=GTC`;
-  if GTC is rejected it falls back to DAY and re-places exits at every open run (recorded on the trade).
+* **Sources** (`news/`), chosen by the system. A source must be public and free, carry a timestamp and a company/ticker, and arrive before or during US hours.
+  Tier 1 (trust 1.0): SEC EDGAR 8-K Atom feed (the SEC User-Agent uses `SYSTEM_EMAIL`), PR Newswire RSS (GlobeNewswire is **blocked from the server**, Business Wire hangs on automated requests: both logged and dropped), FDA press releases RSS.
+  Tier 2 (trust 0.7): Alpaca News API, but only items from a **known publisher** (Benzinga, Reuters, AP, the wires, sec.gov, fda.gov, company investor-relations sites). An Alpaca News item from any other domain becomes its own source at
+  **trust 0.3**. Social media, forums and paywalled outlets (Bloomberg, WSJ, FT ...) are excluded. BLS/Fed releases are background only (`major_release_day` reduces size by one tier). Tickers come from SEC `company_tickers.json` (cached). Duplicates keep the earliest original.
+* **Qualification:** Gemini (`google-genai`, `GEMINI_API_KEY`) fills a Pydantic-validated form (prompt `ai/prompts/qualify.txt`; `MODEL_JUDGE` = `gemini-3.8-flash`, `MODEL_FAST` = `gemini-3.5-flash-lite`).
+  Code computes `score = materiality x trust x freshness`. **Freshness is by market session:** news published after the previous regular-session close and before the open counts 1.0 at the pre-open and open runs;
+  during the session 1.0 under 30 min, 0.8 under 2 h, 0.5 later the same session, 0 from an earlier session. A trade needs: positive direction (long only), new information, fact not opinion,
+  **materiality >= 3**, **score >= 2.5**, tradable, price >= $5, average (consolidated) volume >= 500,000, not up >5% since the news, not already held, not a shell company, a link that is the actual article/filing, a link that opens, and every portfolio rule.
+  Every rejection stores the exact rule on `/candidates`.
+* **Sizing:** score >= 4 -> 8%, >= 3 -> 6%, >= 2.5 -> 4% of equity; hard cap 8% per stock (committee limit 10%, enforced in code even if an email asks for more). Whole shares, sized from **cash**, at least 10% cash kept.
+  At pre-open/open the 6 daily slots go to the **highest scores first**.
+* **Stop and target:** stop = entry - 1.5xATR(14) from daily bars, clamped 2-6% below entry; target = entry + 1.5x(entry - stop). One bracket order (market entry + stop + take-profit), `time_in_force=GTC`; if GTC is rejected it falls back to DAY and re-places exits at every open run (recorded on the trade).
 * **Portfolio limits:** max 6 new trades per day; no new trades if today's realised losses + open risk exceed 2% of equity; open risk never above 3%. Positions above a lowered cap are trimmed (`RULE_CHANGE`).
 * **"Within three trading days":** the buy day is day 1; the position is sold at the close run (15 min before the close) of trading day 3, counted with Alpaca's trading calendar. On `PILOT_END` everything is sold.
   Sell reasons: `STOP_HIT | TARGET_HIT | DAY_3_EXIT | RULE_CHANGE | PILOT_END`.
 * **Learning:** on close, `trust = clamp(trust + 0.1×sign(excess)×min(|excess|/2%, 1), 0.1, 1.2)`, where excess = trade return − SPY return over the holding period. Below 0.4 a source is muted (still read, cannot trigger). Every change is stored with its trade.
 * **Emails:** checked on every run. A rule change is accepted only from `RULES_FROM` **and** with SPF or DKIM = pass for that domain; anything else becomes `IGNORED_UNTRUSTED`, is reported, and is never acted on.
-  Gemini parses changes against the settings keys; code validates the hard limits (no margin, shorting, options or live trading; ≤ 10% per stock; ≥ 10% cash; ≤ 3 days; ≤ 6 trades/day; score bar ≥ 3.0) and rejects what breaks them,
+  Gemini parses changes against the settings keys; code validates the hard limits (no margin, shorting, options or live trading; ≤ 10% per stock; ≥ 10% cash; ≤ 3 days; ≤ 6 trades/day; score bar >= 2.5) and rejects what breaks them,
   explaining why in the acknowledgement and the next report. Valid changes become a new settings version immediately.
 * **Safety:** refuses to start unless `ALPACA_BASE_URL` is the paper endpoint; every number comes from `core/rules.py` (pure, unit-tested); external calls retry 3 times with backoff; one failing source never stops a run; every LLM call logs model, tokens and cost.
 
@@ -97,32 +99,36 @@ Deploy: Vercel (project root = this folder) with the env vars from `.env.example
   the Candidates page, together with a 24-hour AI health panel. Root cause of the earlier 15-of-66 gap: the model returned `null` for
   `constraint_note` on items with no constraint, and the strict reader discarded those answers as "no result".
 
-## Rules recalibration (16 Dec 2026, settings version 7)
+## Run schedule
+Jobs fire from cron-job.org (jobs named `anchorline-<job>`) and the GitHub Actions backup at fixed UTC times; each run checks Alpaca's calendar and acts only inside its window. Times for the pilot (US standard time, EST = UTC-5, IST = UTC+5:30):
 
-* **Score** = materiality x source trust x freshness. **Bar 2.5.** Size tiers: score >= 4 -> 8%, >= 3 -> 6%, >= 2.5 -> 4% of the portfolio
-  (the per-stock cap stays 8%, hard limit 10%). **Materiality below 3 never trades** (`MATERIALITY_TOO_LOW`). All other rules unchanged.
-* **Freshness is by market session** (`core/rules.py: session_freshness`). News published after the previous regular-session close and before
-  the open counts as 1.0 at the pre-open and open runs (the "already moved more than 5%" check still applies). During the session: under 30 min
-  = 1.0, under 2 h = 0.8, later the same session = 0.5, from an earlier session = 0.
-* **Volume gate uses consolidated volume.** Alpaca's free IEX feed carries only 2-5% of real volume (KO: 1.0M on IEX, 19.7M consolidated), so the
-  500,000-share floor wrongly rejected almost every stock except mega caps. Daily bars now come from the consolidated (SIP) feed, which the free key
-  may read when older than 15 minutes.
-* **Universe gate before any AI call** (`broker/market_data.py: universe_check`): foreign or unmapped tickers (`NOT_US_LISTED`), untradable assets,
-  price under $5 and average volume under 500,000 are rejected first, so they never use one of the AI slots.
-* **Email from the rules address that fails SPF/DKIM** is not ignored: it is marked `UNVERIFIED_SENDER`; only changes that make the rules stricter
-  (lower cap, fewer trades, shorter holding, more cash, higher bar, pause, more bans) are applied, everything else is rejected, and both the
-  acknowledgement and the daily report say so. Mail from any other sender is still ignored.
+| Job | UTC | New York (EST) | IST |
+|---|---|---|---|
+| preopen (report, queue) | 14:00 (backup 14:15) | 09:00 | 19:30 |
+| open (place orders) | 14:37 (backup 14:50) | 09:37 | 20:07 |
+| intraday (every 30 min) | 15:05, 15:35 ... 20:05 | 10:05 ... 15:05 | 20:35 ... 01:35 |
+| close (exits, snapshot) | 20:45 (backup 20:52) | 15:45 | 02:15 |
 
-## Round 2 refinements (16 Dec 2026)
+The same jobs also fire an hour earlier in UTC (13:xx, 19:xx) to cover US daylight time; they skip themselves when outside the window. Early-close days move the close run automatically.
+Pilot window: **17-23 Dec 2026** (US trading days 17, 18, 21, 22, 23 = 5 days); everything is sold at the close run of 23 Dec.
 
-* **Not new information** (AI prompt + code): completion/closing of an announced deal, regulatory approval of an already-announced deal and repeats of
-  earlier news are `NOT_NEW_INFO` unless the terms changed (`previously_announced` / `terms_changed` in the form; 8-K Item 2.01 is flagged to the AI as
-  "normally announced earlier"). Prompt examples: Sysco/Jetro completion, Rocket Lab/Iridium FCC approval.
-* **Takeover targets** (`CAPPED_BY_OFFER`): if the company is the target of a cash offer, upside = offer price - current price. If that is smaller than
-  the 1.5R target distance, the trade is rejected (`core/rules.py: offer_cap_check`). A takeover target whose per-share price is not stated is also rejected (the upside cannot be shown).
-  The acquirer's side is judged normally.
-* **Alpaca News trust:** every item that arrives through the Alpaca News API takes the Alpaca News source trust (0.7); no per-outlet sources are created.
-  Only a link found on a website outside our feeds starts at 0.3 (`news/sources.py: add_outside_source`). Paywalled/social domains stay excluded.
-* **Every tradable item is scored.** The old pipeline had a headline pre-filter (60 items per run) and a 12-item judge cap per run, and only looked at
-  news from the last 12 hours, which discarded about 60% of tradable items and all overnight news older than 12 hours. Now there is no pre-filter and no
-  item cap; the 240 s run budget is the only limit and unfinished items stay `NEW` for the next run. News since the previous session close is eligible.
+## Changes during build (honest log)
+* **Volume feed fix:** Alpaca's free IEX feed carries only 2-5% of real volume (KO 1.0M vs 19.7M), so the 500,000-share floor rejected almost every stock except mega caps. Daily bars now use the consolidated (SIP) feed.
+* **Freshness fix:** freshness was age-based (0.7 under 2 h, 0.4 under 12 h), which made overnight 8-Ks nearly untradable at the pre-open. Now session-based (see rules); the 5% price-move check stays.
+* **Bar 2.5 and tiers 8/6/4%** (was bar 3.0 and 8/6/4 at 5/4/3); **materiality floor 3**: nothing below materiality 3 trades.
+* **AI scoring gaps:** structured output, batches of 3, retries, failure log and `AI_ERROR`; an earlier strict parser dropped answers with a null note. Every tradable item is scored now (the old headline pre-filter and 12-item cap discarded about 60%).
+* **Universe gate before the AI:** foreign/unmapped tickers, untradable assets, price < $5 and low volume never use an AI slot.
+* **`NOT_NEW_INFO`:** completion/closing/approval of an already-announced deal and repeats do not trade unless the terms changed.
+* **`CAPPED_BY_OFFER`:** for a takeover target, upside = offer price - price must reach the 1.5R target distance, else rejected (also rejected if the per-share price is not stated).
+* **`SHELL_COMPANY`:** blank-check companies (SEC SIC 6770) are excluded in code before the AI.
+* **`LINK_NOT_ARTICLE`:** the link must be the article, filing or press release, not a topic/tag/quote/listing page. Alpaca News items from unknown domains get trust 0.3.
+* **Acquirer side:** a company announcing it is buying another is `neutral` unless the same release raises guidance or states accretion.
+* **Size vs company:** the AI sees the market cap (SEC shares outstanding x last price); a contract or purchase agreement under 2% of market cap cannot have materiality >= 3 (enforced in code too).
+* **Best score first:** at pre-open/open the daily slots are filled by highest score, not arrival order.
+* **Unverified sender:** mail from exactly `RULES_FROM` that fails SPF/DKIM may only tighten the rules.
+* **Reset before the pilot:** database cleared (settings version 1 = the rules above), sources back to starting trust; `scripts/reset_pilot.py`.
+
+**About the KO order:** the KO buy and sell in the Alpaca paper account's history are build tests made before the pilot (a 5-share bracket order and its manual close on 16 Dec 2026). They are not pilot trades.
+
+## Scripts
+`scripts/simulate.py` re-scores recent news under the current rules without placing orders (result of the final run: `sim_out.txt`); `scripts/funnel.py` shows the news funnel; `scripts/reset_pilot.py --dry-run | --yes`.

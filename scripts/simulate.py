@@ -60,8 +60,20 @@ from news import edgar
 alp_trust = None
 with session() as s:
     alp_trust = s.execute(select(Source).where(Source.key == "alpaca_news")).scalar_one().trust
-def eff_trust(sr):                                     # outlets reached through Alpaca News take Alpaca News trust
-    return alp_trust if sr.key.startswith("web:") and sr.auto_added else sr.trust
+from news import links, sectors, fundamentals
+def eff_trust(sr):                                     # known publishers via Alpaca News 0.7; unknown domains 0.3
+    if sr.key.startswith("web:"):
+        return alp_trust if links.is_known_publisher(sr.key[4:]) else 0.3
+    return sr.trust
+shell = {}
+with session() as s3:
+    for tk in sorted({n.ticker for n, _ in tradable}):
+        try: shell[tk] = str(sectors.lookup(s3, tk).get("sic") or "") == "6770"
+        except Exception: shell[tk] = False
+    mcap = {tk: fundamentals.market_cap(s3, tk, md.LAST_CLOSE.get(tk)) for tk in sorted({n.ticker for n, _ in tradable})}
+n_shell = sum(1 for n, _ in tradable if shell.get(n.ticker))
+tradable = [(n, sr) for n, sr in tradable if not shell.get(n.ticker)]
+print(f"SHELL_COMPANY rejected before the AI: {n_shell} items; market cap known for {sum(1 for v in mcap.values() if v)} of {len(mcap)} tickers")
 pre_rejected = collections.Counter(); pre = {}
 cand_items = []
 print(f"opening SEC filing pages for {sum(1 for n, sr in tradable if sr.key == 'sec_8k')} 8-Ks ...")
@@ -77,7 +89,7 @@ for n, sr in tradable:
             continue
     hint = edgar.item_hint(fitems)
     cand_items.append((n, sr, dict(title=n.title, summary=(("8-K items: " + ", ".join(fitems) + (f" ({hint})" if hint else "") + ". ") if fitems else "") + (n.summary or ""),
-                text=text, ticker=n.ticker, company=n.company or "", url=n.url, published_at=aw(n.published_at).isoformat(), source=sr.name)))
+                text=text, ticker=n.ticker, company=n.company or "", url=n.url, published_at=aw(n.published_at).isoformat(), source=sr.name, market_cap=mcap.get(n.ticker))))
 print(f"{len(cand_items)} items go to the AI ({dict(pre_rejected)} rejected before it); judging in batches of 3 ...")
 chunks = [cand_items[k:k + 6] for k in range(0, len(cand_items), 6)]
 def run(ch):
@@ -115,13 +127,16 @@ for n, sr in tradable:
     o, c = cal[d]
     fr = rules.session_freshness(pub, t, prev_close(d), o, c, kind, cur["freshness_steps"], cur["freshness_late"], cur["freshness_overnight"])
     tr = eff_trust(sr)
-    sc = rules.score(fm["materiality"], tr, fr)
+    mat = fm["materiality"]
+    if fm.get("contract_value_usd") and mcap.get(n.ticker) and fm["contract_value_usd"] < 0.02 * mcap[n.ticker]:
+        mat = min(mat, 2)
+    sc = rules.score(mat, tr, fr)
     why = None
     if fm["direction"] != "positive": why = "NOT_POSITIVE"
     elif not fm["is_new_information"] or (fm.get("previously_announced") and not fm.get("terms_changed")): why = "NOT_NEW_INFO"
     elif not fm["is_fact_not_opinion"]: why = "NOT_FACT"
     elif fm["violates_constraints"]: why = "FREE_TEXT_CONSTRAINT"
-    elif fm["materiality"] < cur["min_materiality"]: why = "MATERIALITY_TOO_LOW"
+    elif mat < cur["min_materiality"]: why = "MATERIALITY_TOO_LOW"
     elif sc < cur["score_bar"]: why = "SCORE_BELOW_BAR"
     rejected[why or "PASS"] += 1
     if why is None:
@@ -137,6 +152,7 @@ for x in sorted(out, key=lambda z: (z["day"], -z["sc"])):
     elif per_day[d] >= cur["max_new_trades_per_day"]: note = "DAILY_CAP"
     else:
         ref = md.reference_price_for_news(n.ticker, aw(n.published_at))
+        oka, whya = links.article_check(n.url)
         px = md.price_at(n.ticker, max(t, cal[d][0]))
         fmx = x["fm"]
         atr_, _, lc = md.atr_and_volume(n.ticker, 14)
@@ -146,6 +162,7 @@ for x in sorted(out, key=lambda z: (z["day"], -z["sc"])):
             stp = rules.stop_price(px, atr_, cur["stop_atr_mult"], cur["stop_min_pct"], cur["stop_max_pct"])
             okc, up, need = rules.offer_cap_check(px, stp, fmx.get("offer_price_per_share") or 0, cur["target_r"])
             if not okc: note = f"CAPPED_BY_OFFER (offer {fmx.get('offer_price_per_share')} - price {px:.2f} = {up:.2f} < {need:.2f})"
+        if not oka: note = f"LINK_NOT_ARTICLE ({whya})"
         if note: pass
         elif ref and px and (px / ref - 1) * 100 > cur["max_move_since_news_pct"]:
             note = f"ALREADY_MOVED_5PCT (+{(px / ref - 1) * 100:.1f}%)"

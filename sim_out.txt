@@ -1,0 +1,69 @@
+settings: bar 2.5, tiers [[4.0, 8.0], [3.0, 6.0], [2.5, 4.0]], min materiality 3, max 6 new trades/day
+762 news items with a ticker in the last 48h -> 345 pass the (fixed) tradability gate
+SHELL_COMPANY rejected before the AI: 1 items; market cap known for 256 of 298 tickers
+opening SEC filing pages for 95 8-Ks ...
+333 items go to the AI ({'8K_ITEMS_NOT_MARKET_MOVING': 11} rejected before it); judging in batches of 3 ...
+AI forms: 333 ok, 0 AI_ERROR; judge calls ~111
+decisions under the new rules: {'NOT_POSITIVE': 279, 'PASS': 17, 'SCORE_BELOW_BAR': 5, 'MATERIALITY_TOO_LOW': 17, 'NOT_NEW_INFO': 15} | rejected before AI: {'8K_ITEMS_NOT_MARKET_MOVING': 11}
+
+WOULD TRADE under the new rules (no orders placed):  per day: {datetime.date(2026, 12, 15): 4, datetime.date(2026, 12, 16): 6}  total 10
+day        run      ticker  size score  mat trust fresh  source / headline
+2026-12-15  preopen RYTM      8%  5.00   5   1.0  1.0   sec_8k | RHYTHM PHARMACEUTICALS, INC. files 8-K   -> BLOCKED: CAPPED_BY_OFFER (target of an offer, per-share price not stated: upside cannot be shown)
+                                                  reason: AstraZeneca agreed to acquire Rhythm Pharmaceuticals for approximately $10.1 billion in upfront cash plus $1.1 billion in CVR, exceeding its $8.86B ma
+                                                  link: https://www.sec.gov/Archives/edgar/data/1649904/000110465926137100/0001104659-26-137100-index.htm
+2026-12-15  preopen MLTX      6%  3.00   3   1.0  1.0   sec_8k | MoonLake Immunotherapeutics files 8-K
+                                                  reason: FDA accepted MoonLake's BLA for sonelokimab in hidradenitis suppurativa with a PDUFA goal date of September 30, 2027 and no advisory committee planned
+                                                  link: https://www.sec.gov/Archives/edgar/data/1821586/000121390026129482/0001213900-26-129482-index.htm
+2026-12-15  preopen NRIX      6%  3.00   3   1.0  1.0   sec_8k | Nurix Therapeutics, Inc. files 8-K
+                                                  reason: Updated Phase 1 data at ASH showed an 83.3% ORR in post-cBTKi patients and 90.0% ORR in treatment-naive CLL/SLL patients with no dose-limiting toxicit
+                                                  link: https://www.sec.gov/Archives/edgar/data/1549595/000154959526000061/0001549595-26-000061-index.htm
+2026-12-15  preopen IE        6%  3.00   3   1.0  1.0   sec_8k | Ivanhoe Electric Inc. files 8-K
+                                                  reason: Reported high-grade copper-gold-silver assay intercepts at the Gleeson Project, including 61.25 meters grading 0.96% Cu and 0.79 g/t Au.
+                                                  link: https://www.sec.gov/Archives/edgar/data/1879016/000110465926137157/0001104659-26-137157-index.htm
+2026-12-15  preopen ABSI      6%  3.00   3   1.0  1.0   sec_8k | Absci Corp files 8-K   -> BLOCKED: ALREADY_MOVED_5PCT (+22.6%)
+                                                  reason: Announced positive interim Phase 1/2a proof-of-concept data for ABS-201 in pattern hair loss showing a placebo-adjusted increase in hair count and a f
+                                                  link: https://www.sec.gov/Archives/edgar/data/1672688/000167268826000156/0001672688-26-000156-index.htm
+2026-12-15  intradayGRAL      4%  2.80   5   0.7  0.8   web:prnewswire.com | FDA Approves GRAIL's Galleri as First Multi-Cancer Detection Test
+                                                  reason: The FDA granted premarket approval (PMA) for GRAIL's Galleri test as the first and only approved multi-cancer detection test.
+                                                  link: https://www.prnewswire.com/news-releases/fda-approves-grails-galleri-as-the-first-and-only-approved-multi-cancer-detection-test-302968104.html
+2026-12-16  preopen CRTO      8%  5.00   5   1.0  1.0   sec_8k | Criteo S.A. files 8-K   -> BLOCKED: CAPPED_BY_OFFER (offer 27.5 - price 26.43 = 1.07 < 2.38)
+                                                  reason: AppLovin submitted a binding offer to acquire Criteo for $27.50 per share in all-cash, valuing the equity at approximately $1.5 billion.
+                                                  link: https://www.sec.gov/Archives/edgar/data/1576427/000119312526498526/0001193125-26-498526-index.htm
+2026-12-16  preopen GRAL      8%  5.00   5   1.0  1.0   sec_8k | GRAIL, Inc. files 8-K   -> BLOCKED: ALREADY_HELD (same ticker earlier)
+                                                  reason: The FDA approved GRAIL's Galleri multi-cancer detection test for adults 50 and older, marking a landmark regulatory approval for its flagship product.
+                                                  link: https://www.sec.gov/Archives/edgar/data/1699031/000162828026079335/0001628280-26-079335-index.htm
+2026-12-16  open    XENE      8%  5.00   5   1.0  1.0   sec_8k | Xenon Pharmaceuticals Inc. files 8-K
+                                                  reason: Xenon announced positive topline results from its Phase 3 X-NOVA2 trial of azetukalner in MDD, meeting its primary endpoint with high statistical sign
+                                                  link: https://www.sec.gov/Archives/edgar/data/1582313/000119312526498652/0001193125-26-498652-index.htm
+2026-12-16  preopen HRMY      8%  4.00   4   1.0  1.0   sec_8k | Harmony Biosciences Holdings, Inc. files 8-K
+                                                  reason: Harmony agreed to acquire Neurelis for $585 million in cash, and stated the transaction is expected to be immediately accretive to EPS.
+                                                  link: https://www.sec.gov/Archives/edgar/data/1802665/000110465926137591/0001104659-26-137591-index.htm
+2026-12-16  open    FRVO      8%  4.00   4   1.0  1.0   sec_8k | Fervo Energy Co files 8-K   -> BLOCKED: ALREADY_MOVED_5PCT (+7.5%)
+                                                  reason: Fervo Energy received a conditional loan commitment of up to $4.8 billion from the U.S. Department of Energy to fund a 1 GW geothermal expansion at Ca
+                                                  link: https://www.sec.gov/Archives/edgar/data/1853868/000162828026079475/0001628280-26-079475-index.htm
+2026-12-16  preopen JBL       8%  4.00   4   1.0  1.0   sec_8k | JABIL INC files 8-K
+                                                  reason: Jabil posted strong Q1 results and raised its full-year fiscal 2027 guidance to $50.4 billion in revenue and $22.25 in core EPS, citing 92% growth in 
+                                                  link: https://www.sec.gov/Archives/edgar/data/898293/000162828026079456/0001628280-26-079456-index.htm
+2026-12-16  preopen TTC       6%  3.00   3   1.0  1.0   sec_8k | TORO CO files 8-K
+                                                  reason: Reported Q4 and FY2026 earnings exceeding expectations, with net sales up 7.5% to $4.85B and full-year adjusted EPS up 11.9% to $4.70.
+                                                  link: https://www.sec.gov/Archives/edgar/data/737758/000073775826000064/0000737758-26-000064-index.htm
+2026-12-16  preopen ALKS      6%  3.00   3   1.0  1.0   sec_8k | Alkermes plc. files 8-K
+                                                  reason: Alkermes announced positive Phase 2 topline results for alixorexton in idiopathic hypersomnia, meeting primary and secondary endpoints and supporting 
+                                                  link: https://www.sec.gov/Archives/edgar/data/1520262/000119312526498464/0001193125-26-498464-index.htm
+2026-12-16  preopen DAN       6%  3.00   3   1.0  1.0   sec_8k | DANA Inc files 8-K
+                                                  reason: Dana formed a 51/49 manufacturing joint venture with PACCAR to supply axles and drivelines for Kenworth and Peterbilt vehicles, which Dana will consol
+                                                  link: https://www.sec.gov/Archives/edgar/data/26780/000095014226003289/0000950142-26-003289-index.htm
+2026-12-16  preopen CTGO      6%  3.00   3   1.0  1.0   sec_8k | Contango Silver & Gold Inc. files 8-K   -> BLOCKED: DAILY_CAP
+                                                  reason: Issued 2027 production guidance of 65,000-70,000 oz attributable gold and reported Q4 2026 mill performance and recovery exceeded expectations.
+                                                  link: https://www.sec.gov/Archives/edgar/data/1502377/000119312526497576/0001193125-26-497576-index.htm
+2026-12-16  preopen FULT      6%  3.00   3   1.0  1.0   sec_8k | FULTON FINANCIAL CORP files 8-K   -> BLOCKED: DAILY_CAP
+                                                  reason: The board approved a new $200 million share repurchase program (representing ~5.4% of market cap) and raised its quarterly common dividend to $0.20 pe
+                                                  link: https://www.sec.gov/Archives/edgar/data/700564/000070056426000044/0000700564-26-000044-index.htm
+
+FUNNEL (new pipeline, last 48h):    fetched      ticker    tradable   ai_scored    positive  passed_bar  would_trade
+alpaca_news (all outlets)         489         459         216         216          30           1           1
+fda_press                          22           3           2           2           2           0           0
+prnewswire                        210          50          31          31           3           0           0
+sec_8k                            279         250          95          84          19          16           9
+TOTAL                            1000         762         344         333          54          17          10
+tradable but not AI-scored (should be 0 except 8-K items that are not market-moving): 11
