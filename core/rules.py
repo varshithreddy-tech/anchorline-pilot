@@ -10,6 +10,9 @@ HARD_MIN_CASH_PCT = 0.0       # cash may never go negative
 
 
 # ---------------------------------------------------------------- scoring
+MIN_SCORE_BAR = 2.5
+
+
 def freshness(age_minutes: float, steps: Sequence[Sequence[float]]) -> float:
     """steps: [[max_age_min, factor], ...] ascending; older than last -> 0."""
     if age_minutes < 0:
@@ -18,6 +21,24 @@ def freshness(age_minutes: float, steps: Sequence[Sequence[float]]) -> float:
         if age_minutes < max_age:
             return float(factor)
     return 0.0
+
+
+def session_freshness(pub, now_, prev_close, open_, close_, job: str, steps, late: float = 0.5, overnight: float = 1.0) -> float:
+    """Freshness by market session (all datetimes aware, UTC).
+    - Published after the previous regular-session close and before today's open, seen by the pre-open or open run: `overnight` (1.0).
+      (The 'already moved more than 5%' check stays separate in the engine.)
+    - During the session: age under steps[0] min -> 1.0, under steps[1] min -> 0.8 ... (age steps from settings);
+      older but still within the current trading day (after the previous close) -> `late` (0.5); anything from an earlier session -> 0."""
+    from datetime import timedelta
+    if prev_close is None:
+        prev_close = open_ - timedelta(hours=17)
+    age = max(0.0, (now_ - pub).total_seconds() / 60.0)
+    if prev_close <= pub < open_ and job in ("preopen", "open"):
+        return float(overnight)
+    for max_age, factor in sorted(steps, key=lambda x: x[0]):
+        if age < max_age:
+            return float(factor)
+    return float(late) if pub >= prev_close else 0.0
 
 
 def score(materiality: int, source_trust: float, fresh: float) -> float:
@@ -204,8 +225,8 @@ def validate_setting_change(key: str, value) -> tuple[bool, str]:
             v = float(value)
         except (TypeError, ValueError):
             return False, "not a number"
-        if v < 3.0:
-            return False, "the score bar cannot go below the committee's 3.0"
+        if v < MIN_SCORE_BAR:
+            return False, f"the score bar cannot go below the committee's {MIN_SCORE_BAR}"
     return True, "ok"
 
 

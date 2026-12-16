@@ -2,12 +2,34 @@
   "max_position_pct": 8.0,
   "max_holding_days": 3,
   "max_new_trades_per_day": 6,
-  "score_bar": 3.0,
+  "score_bar": 2.5,
   "min_cash_pct": 10.0,
   "daily_loss_plus_risk_limit_pct": 2.0,
   "total_open_risk_limit_pct": 3.0,
-  "size_tiers": [[5.0, 8.0], [4.0, 6.0], [3.0, 4.0]],
-  "freshness_steps": [[30, 1.0], [120, 0.7], [720, 0.4]],
+  "size_tiers": [
+    [
+      4.0,
+      8.0
+    ],
+    [
+      3.0,
+      6.0
+    ],
+    [
+      2.5,
+      4.0
+    ]
+  ],
+  "freshness_steps": [
+    [
+      30,
+      1.0
+    ],
+    [
+      120,
+      0.8
+    ]
+  ],
   "min_price": 5.0,
   "min_avg_volume": 500000,
   "max_move_since_news_pct": 5.0,
@@ -29,5 +51,8 @@
   "pause_trading": false,
   "free_text_constraints": [],
   "target_completed_trades": 20,
-  "major_release_day": false
+  "major_release_day": false,
+  "freshness_late": 0.5,
+  "freshness_overnight": 1.0,
+  "min_materiality": 3
 }

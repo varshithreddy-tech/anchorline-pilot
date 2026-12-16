@@ -2,7 +2,7 @@ from datetime import date
 import pytest
 from core import rules as r
 
-TIERS = [[5.0, 8.0], [4.0, 6.0], [3.0, 4.0]]
+TIERS = [[4.0, 8.0], [3.0, 6.0], [2.5, 4.0]]
 S = json_defaults = None
 
 
@@ -25,7 +25,7 @@ def test_score():
     assert r.score(4, 0.7, 0.7) == pytest.approx(1.96)
 
 
-@pytest.mark.parametrize("sc,pct", [(5.5, 8.0), (5.0, 8.0), (4.2, 6.0), (3.0, 4.0), (2.99, 0.0)])
+@pytest.mark.parametrize("sc,pct", [(5.5, 8.0), (4.0, 8.0), (3.5, 6.0), (3.0, 6.0), (2.99, 4.0), (2.5, 4.0), (2.49, 0.0)])
 def test_size_tiers(sc, pct):
     assert r.size_pct_for_score(sc, TIERS, 8.0) == pct
 
@@ -151,3 +151,49 @@ def test_validate_changes():
     assert r.validate_setting_change("max_holding_days", 2)[0]
     assert not r.validate_setting_change("min_cash_pct", 0)[0]
     assert not r.validate_setting_change("score_bar", 1)[0]
+
+
+# ---------------------------------------------------------------- session freshness (overnight news, then age steps)
+from datetime import datetime, timedelta, timezone
+UTC = timezone.utc
+PREV_CLOSE = datetime(2026, 12, 15, 21, 0, tzinfo=UTC)      # 4pm ET
+OPEN = datetime(2026, 12, 16, 14, 30, tzinfo=UTC)           # 9:30 ET
+CLOSE = datetime(2026, 12, 16, 21, 0, tzinfo=UTC)
+STEPS = [[30, 1.0], [120, 0.8]]
+
+
+def fs(pub, now_, job):
+    return r.session_freshness(pub, now_, PREV_CLOSE, OPEN, CLOSE, job, STEPS, 0.5, 1.0)
+
+
+def test_overnight_news_is_fully_fresh_at_preopen_and_open():
+    pub = PREV_CLOSE + timedelta(hours=9)                    # 06:00 UTC, 8.5 h before the open
+    assert fs(pub, OPEN - timedelta(minutes=30), "preopen") == 1.0
+    assert fs(pub, OPEN + timedelta(minutes=7), "open") == 1.0
+    assert fs(PREV_CLOSE + timedelta(minutes=5), OPEN - timedelta(minutes=30), "preopen") == 1.0   # right after the close
+
+
+def test_session_steps_during_the_day():
+    now_ = OPEN + timedelta(hours=3)
+    assert fs(now_ - timedelta(minutes=10), now_, "intraday") == 1.0
+    assert fs(now_ - timedelta(minutes=29), now_, "intraday") == 1.0
+    assert fs(now_ - timedelta(minutes=45), now_, "intraday") == 0.8
+    assert fs(now_ - timedelta(minutes=119), now_, "intraday") == 0.8
+    assert fs(now_ - timedelta(minutes=150), now_, "intraday") == 0.5     # later the same session
+    assert fs(OPEN + timedelta(minutes=10), CLOSE - timedelta(minutes=20), "close") == 0.5
+
+
+def test_overnight_news_loses_full_credit_after_the_open_runs():
+    pub = PREV_CLOSE + timedelta(hours=9)
+    assert fs(pub, OPEN + timedelta(hours=2), "intraday") == 0.5          # same trading day, but not the pre-open/open runs
+
+
+def test_previous_session_news_is_stale():
+    pub = PREV_CLOSE - timedelta(hours=2)                    # published during yesterday's session
+    assert fs(pub, OPEN - timedelta(minutes=30), "preopen") == 0.0
+    assert fs(pub, OPEN + timedelta(hours=1), "intraday") == 0.0
+
+
+def test_score_bar_floor_is_2_5():
+    assert r.validate_setting_change("score_bar", 2.5)[0]
+    assert not r.validate_setting_change("score_bar", 2.4)[0]

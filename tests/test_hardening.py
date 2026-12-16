@@ -133,3 +133,21 @@ def test_truncated_and_safety(monkeypatch):
     with pytest.raises(llm.LLMError) as e:
         llm.generate_json(None, "m", "p", "x")
     assert e.value.kind == "safety_block" and fm.n == 1                 # not retried
+
+
+# ------------------------------------------------------------ universe gate (before any AI call)
+def test_universe_gate_uses_consolidated_volume_and_rejects_foreign(monkeypatch):
+    from broker import market_data as md
+    from types import SimpleNamespace as NS
+    assets = {"SYY": NS(tradable=True), "PENNY": NS(tradable=True), "THIN": NS(tradable=True), "NOTRADE": NS(tradable=False), "NODATA": NS(tradable=True)}
+    bar = lambda close, vol: NS(close=close, volume=vol)
+    bars = {"SYY": [bar(80, 3_200_000)] * 25, "PENNY": [bar(0.5, 9_000_000)] * 25, "THIN": [bar(20, 40_000)] * 25}
+    monkeypatch.setattr(md, "us_assets", lambda: assets)
+    monkeypatch.setattr(md.ac, "retry", lambda f: f())
+    monkeypatch.setattr(md.ac, "data", lambda: NS(get_stock_bars=lambda req: NS(data=bars)))
+    cur = {"min_price": 5.0, "min_avg_volume": 500_000}
+    bad = md.universe_check(["SYY", "PENNY", "THIN", "NOTRADE", "SALT.B", "NODATA"], cur)
+    assert "SYY" not in bad                                           # large cap passes (3.2M consolidated volume)
+    assert bad["PENNY"][0] == "PRICE_BELOW_MIN" and bad["THIN"][0] == "LOW_VOLUME"
+    assert bad["NOTRADE"][0] == "NOT_TRADABLE" and bad["SALT.B"][0] == "NOT_US_LISTED"
+    assert "NODATA" not in bad                                        # unknown -> the later per-item check decides

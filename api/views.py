@@ -104,6 +104,9 @@ def karthik():
 
 DECISIONS = [
     ("TRADED", "bought (or queued for the open)"), ("QUEUED", "passed every rule; waiting for the market to open"),
+    ("NOT_US_LISTED", "gate before the AI: foreign listing / ticker not on Alpaca's US list"), ("LOW_VOLUME", "gate: average daily volume (consolidated) under 500,000 shares"),
+    ("PRICE_BELOW_MIN", "gate: share price under $5"), ("MATERIALITY_TOO_LOW", "AI rated the news below 3 of 5: never trades"),
+    ("UNVERIFIED_SENDER", "email from the rules address that failed SPF/DKIM: only stricter changes applied"),
     ("BANNED_SECTOR", "HARD block in code: the company's SEC sector (SIC code) is banned, or unknown while a sector ban is active"),
     ("BANNED_TICKER", "HARD block in code: ticker banned by rule"), ("AI_ERROR", "the AI could not score this item after retries; reason shown, never skipped silently"),
     ("NOT_POSITIVE", "long-only: bad or neutral news"), ("NOT_NEW_INFO", "not new information"), ("NOT_FACT", "opinion, not a verifiable fact"),

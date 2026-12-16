@@ -39,8 +39,12 @@ def run_job(job: str, force: bool = False) -> dict:
     cal, clock, open_utc, close_utc = ac.today_session()
     et_today = clock.timestamp.astimezone(ac._et()).date()
     day = et_today.isoformat()
-    ctx = dict(day=day, et_today=et_today, clock=clock, open_utc=open_utc, close_utc=close_utc, budget=budget, force=force,
-               trading_day=cal is not None, market_open=bool(clock.is_open))
+    try:
+        prev_close = ac.previous_close(et_today)
+    except Exception:  # noqa: BLE001
+        prev_close = None
+    ctx = dict(day=day, et_today=et_today, clock=clock, open_utc=open_utc, close_utc=close_utc, budget=budget, force=force, job=job,
+               prev_close_utc=prev_close, trading_day=cal is not None, market_open=bool(clock.is_open))
     in_pilot = _in_pilot(et_today)
     if cal is None or not in_pilot:
         return _run_inbox_only(job, ctx, "not a trading day" if cal is None else "outside pilot window")
@@ -163,6 +167,8 @@ def inbox_step(s, ctx, cur, allow_trading=True) -> dict:
             done.append(m.message_id)
             continue
         res["handled"].append({"from": m.sender, "subject": m.subject[:80], "status": out.status})
+        if out.recheck:
+            res["recheck"] = True
         if out.reply:
             try:
                 send.send(m.sender, f"Re: {m.subject}", out.reply, in_reply_to=m.message_id)
@@ -170,8 +176,8 @@ def inbox_step(s, ctx, cur, allow_trading=True) -> dict:
                 res.setdefault("errors", []).append(f"ack failed: {e}"[:150])
         done.append(m.message_id)
         s.commit()
-    if any(h["status"] in ("APPLIED", "PARTIAL") for h in res["handled"]) and allow_trading:
-        res["recheck"] = True
+    if not allow_trading:
+        res.pop("recheck", None)
     return res
 
 
@@ -264,6 +270,20 @@ def news_pipeline(s, ctx, cur, queue_only: bool) -> dict:
             _reject(s, r, ctx, "SOURCE_MUTED", "source trust below 0.4: read and logged, cannot trigger trades")
         else:
             work.append(r)
+    # cheap universe gate BEFORE any AI call: foreign tickers, penny stocks and illiquid names never use an AI slot
+    try:
+        from broker import market_data as md
+        gate = md.universe_check([r.ticker for r in work], cur)
+        keep_rows = []
+        for r in work:
+            g = gate.get(r.ticker)
+            if g:
+                _reject(s, r, ctx, g[0], g[1])
+            else:
+                keep_rows.append(r)
+        work = keep_rows
+    except Exception as e:  # noqa: BLE001
+        stats["errors"].append(f"universe gate skipped: {e}"[:160])
     work = work[:MAX_FILTER_ITEMS]
     if not work or ctx["budget"].expired(60):
         return stats
@@ -348,8 +368,8 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
         return
     fd = form.model_dump()
     pub = r.published_at if r.published_at.tzinfo else r.published_at.replace(tzinfo=timezone.utc)
-    age_min = (now() - pub).total_seconds() / 60
-    fr = rules.freshness(age_min, cur["freshness_steps"])
+    fr = rules.session_freshness(pub, now(), ctx.get("prev_close_utc"), ctx["open_utc"], ctx["close_utc"], ctx.get("job", ""),
+                                 cur["freshness_steps"], cur.get("freshness_late", 0.5), cur.get("freshness_overnight", 1.0))
     sc = rules.score(form.materiality, r.source.trust, fr)
     kw = dict(trust=r.source.trust, freshness=fr, score=sc)
     stats["candidates"] += 1
@@ -364,6 +384,8 @@ def decide_and_act(s, ctx, cur, r: NewsItem, form, queue_only: bool, stats: dict
         return _reject(s, r, ctx, "NOT_FACT", "opinion, not a verifiable fact", fd, **kw)
     if form.violates_constraints:
         return _reject(s, r, ctx, "FREE_TEXT_CONSTRAINT", form.constraint_note or "violates a committee constraint", fd, **kw)
+    if form.materiality < cur.get("min_materiality", 3):
+        return _reject(s, r, ctx, "MATERIALITY_TOO_LOW", f"materiality {form.materiality} < {cur.get('min_materiality', 3)}: never trades", fd, **kw)
     if sc < cur["score_bar"]:
         return _reject(s, r, ctx, "SCORE_BELOW_BAR",
                        f"score {sc:.2f} = materiality {form.materiality} x trust {r.source.trust:.2f} x freshness {fr} < bar {cur['score_bar']}", fd, **kw)

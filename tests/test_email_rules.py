@@ -67,9 +67,53 @@ def test_untrusted_sender_ignored(s):
     assert o.status == "IGNORED_UNTRUSTED" and not called and st.current(s)[0] == 1
 
 
-def test_spoofed_trusted_sender_without_auth_ignored(s):
-    o = er.process(s, msg(auth="mx; dkim=none; spf=fail", mid="<4@x>"), lambda a, b: Parsed())
-    assert o.status == "IGNORED_UNTRUSTED"
+BAD_AUTH = "mx; dkim=none; spf=fail"
+
+
+def test_rules_sender_failing_auth_is_unverified_not_ignored(s):
+    o = er.process(s, msg(auth=BAD_AUTH, mid="<4@x>"), lambda a, b: Parsed())
+    assert o.status == "UNVERIFIED_SENDER" and st.current(s)[0] == 1
+
+
+def test_unverified_sender_stricter_change_applies(s):
+    p = Parsed(is_rule_change=True, changes=[Change(key="max_position_pct", value=5), Change(key="max_new_trades_per_day", value=2),
+                                             Change(key="banned_tickers", value=["TSLA"]), Change(key="pause_trading", value=True)])
+    o = er.process(s, msg(auth=BAD_AUTH, mid="<u1@x>"), lambda a, b: p)
+    assert o.status == "UNVERIFIED_SENDER" and set(o.applied) == {"max_position_pct", "max_new_trades_per_day", "banned_tickers", "pause_trading"}
+    assert "UNVERIFIED SENDER" in o.reply and "UNVERIFIED_SENDER" in o.handling
+    vals = st.current(s)[1]
+    assert vals["max_position_pct"] == 5.0 and vals["pause_trading"] is True and "TSLA" in vals["banned_tickers"]
+
+
+def test_unverified_sender_loosening_rejected(s):
+    # defaults: cap 8, max 6 trades/day, score bar 2.5. Raising the cap to 9, the trades to 6 (same), lowering the bar, un-pausing -> all rejected
+    p = Parsed(is_rule_change=True, changes=[Change(key="max_position_pct", value=9), Change(key="score_bar", value=2.5),
+                                             Change(key="min_cash_pct", value=10), Change(key="report_to", value="x@y.com")])
+    o = er.process(s, msg(auth=BAD_AUTH, mid="<u2@x>"), lambda a, b: p)
+    assert o.status == "UNVERIFIED_SENDER" and not o.applied and st.current(s)[0] == 1
+    assert len(o.rejected) == 4 and "SPF/DKIM" in o.reply
+
+
+def test_unverified_sender_mixed_applies_only_stricter(s):
+    p = Parsed(is_rule_change=True, changes=[Change(key="max_position_pct", value=6), Change(key="report_to", value="evil@x.com")])
+    o = er.process(s, msg(auth=BAD_AUTH, mid="<u3@x>"), lambda a, b: p)
+    assert o.applied == {"max_position_pct": 6.0} and any("report_to" in r[0] for r in o.rejected)
+    assert st.current(s)[1]["report_to"] != "evil@x.com"
+
+
+def test_is_stricter_matrix():
+    cur = {"max_position_pct": 8.0, "max_new_trades_per_day": 6, "max_holding_days": 3, "min_cash_pct": 10.0, "score_bar": 2.5,
+           "pause_trading": False, "banned_tickers": ["A"], "banned_sectors": []}
+    S = er.is_stricter
+    assert S("max_position_pct", 5.0, cur) and not S("max_position_pct", 8.0, cur) and not S("max_position_pct", 9.0, cur)
+    assert S("max_new_trades_per_day", 3, cur) and not S("max_new_trades_per_day", 6, cur)
+    assert S("max_holding_days", 2, cur) and not S("max_holding_days", 3, cur)
+    assert S("min_cash_pct", 20.0, cur) and not S("min_cash_pct", 10.0, cur)
+    assert S("score_bar", 3.0, cur) and not S("score_bar", 2.5, cur)
+    assert S("pause_trading", True, cur) and not S("pause_trading", False, cur)
+    assert S("banned_tickers", ["A", "B"], cur) and not S("banned_tickers", ["A"], cur)
+    assert S("banned_sectors", ["Energy"], cur)
+    assert not S("report_to", "a@b.com", cur) and not S("free_text_constraints", ["x"], cur)
 
 
 def test_unsafe_limits_not_applied_but_valid_applied(s):

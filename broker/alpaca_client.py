@@ -95,6 +95,13 @@ def today_session():
     return c, clock, open_utc, close_utc
 
 
+def previous_close(today_et):
+    """UTC close time of the last regular session before today_et (None if the calendar is empty)."""
+    from datetime import timedelta
+    cal = get_calendar(today_et - timedelta(days=10), today_et - timedelta(days=1))
+    return _to_utc_et(cal[-1].close) if cal else None
+
+
 def _et():
     from zoneinfo import ZoneInfo
     return ZoneInfo("America/New_York")

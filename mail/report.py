@@ -101,6 +101,9 @@ def build(s, ctx, equity: float, cash: float, spy_now: float | None, positions: 
     if not ems:
         L.append("   None.")
     for e in ems:
+        flag = "   *** UNVERIFIED SENDER (SPF/DKIM failed): only stricter rule changes were applied *** \n" if e.status == "UNVERIFIED_SENDER" else ""
+        if flag:
+            L.append(flag.rstrip())
         L.append(f"   From {e.sender}: \"{e.subject[:70]}\" -> {e.handling}")
     L.append(f"   Current rules version: {ver}")
     L.append("")
