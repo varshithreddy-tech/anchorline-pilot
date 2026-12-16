@@ -96,3 +96,19 @@ Deploy: Vercel (project root = this folder) with the env vars from `.env.example
   larger budget; items the model skipped are re-asked one at a time. An item that still fails is recorded as `AI_ERROR` with the reason on
   the Candidates page, together with a 24-hour AI health panel. Root cause of the earlier 15-of-66 gap: the model returned `null` for
   `constraint_note` on items with no constraint, and the strict reader discarded those answers as "no result".
+
+## Rules recalibration (16 Dec 2026, settings version 7)
+
+* **Score** = materiality x source trust x freshness. **Bar 2.5.** Size tiers: score >= 4 -> 8%, >= 3 -> 6%, >= 2.5 -> 4% of the portfolio
+  (the per-stock cap stays 8%, hard limit 10%). **Materiality below 3 never trades** (`MATERIALITY_TOO_LOW`). All other rules unchanged.
+* **Freshness is by market session** (`core/rules.py: session_freshness`). News published after the previous regular-session close and before
+  the open counts as 1.0 at the pre-open and open runs (the "already moved more than 5%" check still applies). During the session: under 30 min
+  = 1.0, under 2 h = 0.8, later the same session = 0.5, from an earlier session = 0.
+* **Volume gate uses consolidated volume.** Alpaca's free IEX feed carries only 2-5% of real volume (KO: 1.0M on IEX, 19.7M consolidated), so the
+  500,000-share floor wrongly rejected almost every stock except mega caps. Daily bars now come from the consolidated (SIP) feed, which the free key
+  may read when older than 15 minutes.
+* **Universe gate before any AI call** (`broker/market_data.py: universe_check`): foreign or unmapped tickers (`NOT_US_LISTED`), untradable assets,
+  price under $5 and average volume under 500,000 are rejected first, so they never use one of the AI slots.
+* **Email from the rules address that fails SPF/DKIM** is not ignored: it is marked `UNVERIFIED_SENDER`; only changes that make the rules stricter
+  (lower cap, fewer trades, shorter holding, more cash, higher bar, pause, more bans) are applied, everything else is rejected, and both the
+  acknowledgement and the daily report say so. Mail from any other sender is still ignored.
