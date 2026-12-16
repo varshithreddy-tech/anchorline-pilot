@@ -1,0 +1,35 @@
+name: anchorline-scheduler-backup
+# Backup caller for POST /api/run. Same UTC schedule as cron-job.org. Each call is a no-op unless the market
+# calendar says it is inside that job's window, and every job is idempotent, so double-calling is safe.
+on:
+  schedule:
+    - cron: "0,15 13,14 * * 1-5"      # preopen
+    - cron: "37,50 13,14 * * 1-5"     # open
+    - cron: "5,35 14-20 * * 1-5"      # intraday
+    - cron: "45,52 16,17,19,20 * * 1-5"  # close
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "preopen | open | intraday | close"
+        required: true
+        default: "intraday"
+jobs:
+  call:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/run
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_JOB: ${{ github.event.inputs.job }}
+        run: |
+          case "$SCHEDULE" in
+            "0,15 13,14 * * 1-5") JOB=preopen ;;
+            "37,50 13,14 * * 1-5") JOB=open ;;
+            "5,35 14-20 * * 1-5") JOB=intraday ;;
+            "45,52 16,17,19,20 * * 1-5") JOB=close ;;
+            *) JOB="$INPUT_JOB" ;;
+          esac
+          echo "job=$JOB"
+          curl -sS --max-time 330 --retry 2 -X POST -H "X-Cron-Secret: $CRON_SECRET" "$APP_URL/api/run?job=$JOB"
