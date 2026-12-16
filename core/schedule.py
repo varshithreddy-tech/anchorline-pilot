@@ -40,8 +40,8 @@ def fmt_ist(dt: datetime) -> str:
 # Fixed UTC fire times for external schedulers (cover US standard time and daylight time, regular and early close).
 # Each call is a no-op unless the market calendar says it is inside that job's window.
 CRON_UTC = {
-    "preopen":  {"hours": [13, 14], "minutes": [0, 30]},          # 13:00/13:30/14:00/14:30 UTC (window check picks the right one)
-    "open":     {"hours": [13, 14], "minutes": [37]},
+    "preopen":  {"hours": [13, 14], "minutes": [0, 15]},          # 13:00 (US summer) / 14:00 (US winter); :15 = retry if the first failed
+    "open":     {"hours": [13, 14], "minutes": [37, 50]},         # open + 7 min; :50 = retry
     "intraday": {"hours": list(range(14, 21)), "minutes": [5, 35]},
-    "close":    {"hours": [16, 17, 19, 20], "minutes": [45]},     # 16:45/17:45 early-close, 19:45/20:45 regular
+    "close":    {"hours": [16, 17, 19, 20], "minutes": [45, 52]}, # 16:45/17:45 early close (summer/winter), 19:45/20:45 regular
 }

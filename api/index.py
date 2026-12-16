@@ -94,3 +94,4 @@ def anand(request: Request):
     from api import views
     _db()
     return _page(request, "anand.html", **views.anand())
+
