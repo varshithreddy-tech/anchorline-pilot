@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from datetime import timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload
 
 from core import config, settings as settings_store
 from core.config import env
@@ -96,7 +97,7 @@ def karthik():
             costs=cost_rows, done=done, target=cur["target_completed_trades"],
             reports=s.execute(select(Report).order_by(Report.created_at.desc()).limit(30)).scalars().all(),
             runs=s.execute(select(RunLog).order_by(RunLog.started_at.desc()).limit(30)).scalars().all(),
-            trust_changes=s.execute(select(TrustChange).order_by(TrustChange.created_at.desc()).limit(40)).scalars().all(),
+            trust_changes=s.execute(select(TrustChange).options(joinedload(TrustChange.source)).order_by(TrustChange.created_at.desc()).limit(40)).scalars().all(),
             caveat=CAVEAT, pilot=(env("PILOT_START"), env("PILOT_END")),
             failing=[x for x in src if x.last_status == "failed"],
         )
