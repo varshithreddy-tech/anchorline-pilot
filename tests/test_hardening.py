@@ -195,3 +195,18 @@ def test_contract_under_two_percent_of_market_cap_is_capped():
     assert engine._eff_materiality(f, "QBTS", {"mcap": {"QBTS": 8e9}}) == 2
     assert engine._eff_materiality(NS(materiality=4, contract_value_usd=500e6), "QBTS", {"mcap": {"QBTS": 8e9}}) == 4
     assert engine._eff_materiality(f, "QBTS", {}) == 4          # market cap unknown -> AI's rating stands
+
+
+def test_overnight_news_reference_is_previous_close_not_premarket_print():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace as NS
+    from broker import market_data as md
+    bar = lambda d, c: NS(timestamp=datetime.fromisoformat(d + "T05:00:00+00:00"), close=c)
+    bars = [bar("2026-12-15", 5.50), bar("2026-12-16", 5.69), bar("2026-12-17", 7.39)]
+    pre = datetime(2026, 12, 17, 11, 40, tzinfo=timezone.utc)          # 06:40 New York, before the open
+    assert md._market_closed_at(pre) and md.ref_close_before(bars, pre) == 5.69     # MEI case: gap-up measured from 5.69
+    after = datetime(2026, 12, 16, 22, 0, tzinfo=timezone.utc)         # 17:00 New York, after the close
+    assert md.ref_close_before(bars, after) == 5.69
+    mid = datetime(2026, 12, 17, 16, 0, tzinfo=timezone.utc)           # 11:00 New York, in session
+    assert not md._market_closed_at(mid)
+    assert md._market_closed_at(datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc))    # Saturday

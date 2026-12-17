@@ -58,8 +58,37 @@ def price_at(symbol: str, when: datetime) -> float | None:
     return float(bars[0].open) if bars else None
 
 
+def _market_closed_at(published: datetime) -> bool:
+    """True if the regular session (09:30-16:00 New York, Mon-Fri) was NOT running when the news came out."""
+    from datetime import time as _t
+    from zoneinfo import ZoneInfo
+    et = published.astimezone(ZoneInfo("America/New_York"))
+    return et.weekday() >= 5 or et.time() < _t(9, 30) or et.time() >= _t(16, 0)
+
+
+def ref_close_before(bars, published: datetime) -> float | None:
+    """Close of the last regular session that had ended when the news was published (pure, tested)."""
+    from datetime import time as _t
+    from zoneinfo import ZoneInfo
+    et = ZoneInfo("America/New_York")
+    best = None
+    for b in bars:
+        d = b.timestamp.astimezone(et).date() if b.timestamp.tzinfo else b.timestamp.date()
+        if datetime.combine(d, _t(16, 0), tzinfo=et) <= published:
+            best = float(b.close)
+    return best
+
+
 def reference_price_for_news(symbol: str, published: datetime) -> float | None:
-    """Price when the news broke; if market was closed then, the last close before it."""
+    """Price when the news broke. News released while the regular session was closed (overnight / pre-market) is measured against the
+    previous regular-session close, NOT against a pre-market print: a stock that already gapped up on the news must not pass the
+    'up more than 5% since the news' check. During the session: the 1-minute bar at the publication time."""
+    if published.tzinfo is None:
+        published = published.replace(tzinfo=timezone.utc)
+    if _market_closed_at(published):
+        ref = ref_close_before(daily_bars(symbol), published)
+        if ref:
+            return ref
     p = price_at(symbol, published)
     if p:
         return p
