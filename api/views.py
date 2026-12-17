@@ -129,6 +129,9 @@ def candidates(day: str, decision: str):
         rows = s.execute(q).scalars().all()
         for c in rows:
             _ = c.news, c.news.source
+        traded_rows = s.execute(select(Candidate).where(Candidate.decision == "TRADED").order_by(Candidate.created_at.desc())).scalars().all()
+        for c in traded_rows:
+            _ = c.news, c.news.source
         days = [d for (d,) in s.execute(select(Candidate.run_date).distinct().order_by(Candidate.run_date.desc()))]
         decisions = [d for (d,) in s.execute(select(Candidate.decision).distinct().order_by(Candidate.decision))]
         daily = []
@@ -147,7 +150,7 @@ def candidates(day: str, decision: str):
         scored = s.query(Candidate).filter(Candidate.created_at >= since).count()
         health = dict(calls=calls, failures=len(fails), recovered=sum(1 for f in fails if f.recovered), by_kind=by_kind,
                       ai_error=ai_err, scored=scored, rate=(100 * ai_err / scored) if scored else 0.0)
-        return dict(rows=rows, days=days, decisions=decisions, sel_day=day, sel_dec=decision, daily=daily, health=health, legend=DECISIONS)
+        return dict(rows=rows, traded_rows=traded_rows, days=days, decisions=decisions, sel_day=day, sel_dec=decision, daily=daily, health=health, legend=DECISIONS)
 
 
 def family(fid: str):
