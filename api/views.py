@@ -55,7 +55,9 @@ def svg_chart(series: list[tuple[str, list[tuple[float, float]]]], w=720, h=260)
     legend = "".join(
         f'<span class="lg"><i style="background:{colors[i % 2]}"></i>{label} <b>{s[-1][1]:.1f}</b></span>'
         for i, (label, s) in enumerate(series) if s)
-    return f'<div class="chartwrap"><div class="legend">{legend}<span class="muted">index, start = 100 &middot; hover for values</span></div><div class="muted note">SPY = SPDR S&amp;P 500 ETF Trust, a fund that tracks the S&amp;P 500 (the 500 largest US companies). We use it as the market benchmark.</div>{"".join(out)}<div class="tip" style="display:none"></div></div>'
+    note = ('<div class="muted note">SPY = SPDR S&amp;P 500 ETF Trust, a fund that tracks the S&amp;P 500 (the 500 largest US companies). We use it as the market benchmark.</div>'
+            if any(l == "SPY" for l, _ in series) else "")
+    return f'<div class="chartwrap"><div class="legend">{legend}<span class="muted">index, start = 100 &middot; hover for values</span></div>{note}{"".join(out)}<div class="tip" style="display:none"></div></div>'
 
 
 def curves(s):
