@@ -10,5 +10,5 @@
 <h2>Your share over time</h2>{{ chartbox(chart) }}
 <h2>Recent trades in plain English</h2>
 <div class="card">{% if lines %}<ul>{% for l in lines %}<li>{{ l }}</li>{% endfor %}</ul>{% else %}<p class="muted">No trades yet. The system only trades when a specific company news event passes the committee's rules.</p>{% endif %}</div>
-<p class="muted">Paper trading, no real money. <a href="/">All views</a></p>
+<p class="muted"><a href="/">All views</a></p>
 {% endblock %}

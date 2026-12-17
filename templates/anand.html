@@ -11,5 +11,5 @@
 <div class="card"><b>Biggest winner:</b> {% if st.best and st.best.pnl > 0 %}{{ st.best.ticker }} {{ st.best.pnl|money }} ({{ st.best.return_pct|pct }}){% else %}none yet{% endif %}
 &nbsp; | &nbsp; <b>Biggest loser:</b> {% if st.worst and st.worst.pnl < 0 %}{{ st.worst.ticker }} {{ st.worst.pnl|money }} ({{ st.worst.return_pct|pct }}){% else %}none yet{% endif %}</div>
 <div class="callout"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><div><b>Why one bet can't sink us</b>No single stock can be more than {{ '%.0f'|format(cap) }}% of the portfolio (committee hard limit 10%), every trade has a stop-loss, and the system never uses margin or goes short.</div></div>
-<p class="muted">Paper account, no real money. Last updated: {% if pf.as_of %}{{ pf.as_of|dt }}{% else %}awaiting first run{% endif %}. <a href="/karthik">Full detail</a></p>
+<p class="muted">Last updated: {% if pf.as_of %}{{ pf.as_of|dt }}{% else %}awaiting first run{% endif %}. <a href="/karthik">Full detail</a></p>
 {% endblock %}

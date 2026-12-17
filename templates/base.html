@@ -99,9 +99,8 @@ small{color:var(--muted)}
 <a href="/candidates"><svg viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><div>Screening<span>Every news item scored</span></div></a>
 <a href="/anand"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><div>Overview<span>Mr Anand</span></div></a>
 <a href="/" style="margin-top:14px"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></svg><div>All views</div></a></nav>
-<div class="foot">Paper account. No real money. Not investment advice.</div></aside>
-<div class="wrap"><div class="banner">{{ paper_banner }}</div>
-<main>{% block content %}{% endblock %}</main></div></div>
+</aside>
+<div class="wrap"><main>{% block content %}{% endblock %}</main></div></div>
 <script>
 (function(){var p=location.pathname.replace(/\/$/,"")||"/";document.querySelectorAll("#nav a").forEach(function(a){var h=a.getAttribute("href");if(h===p||(h!=="/"&&p.indexOf(h.split("/").slice(0,2).join("/"))===0))a.classList.add("on")});
 
