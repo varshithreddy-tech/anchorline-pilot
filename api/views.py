@@ -13,29 +13,49 @@ from storage.db import kv_get, session
 from storage.models import Candidate, EmailMsg, LLMCall, NewsItem, Report, RunLog, Setting, Snapshot, Source, Trade, TrustChange, LLMFailure, now
 
 
-def svg_chart(series: list[tuple[str, list[tuple[float, float]]]], w=720, h=220) -> str:
-    """Minimal inline SVG line chart. series: [(label, [(x, y), ...])] with y in index points."""
+def svg_chart(series: list[tuple[str, list[tuple[float, float]]]], w=720, h=260) -> str:
+    """Inline SVG line chart with legend, gridlines, axis labels and hover tooltip (JS in base.html).
+    series: [(label, [(unix_ts, index_value), ...])], index points with start = 100."""
+    import json
     pts = [p for _, s in series for p in s]
     if len(pts) < 2:
         return '<p class="muted">Chart appears after the first few runs.</p>'
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-    if y1 - y0 < 0.5:
-        y0, y1 = y0 - 0.5, y1 + 0.5
-    pad = 28
-    sx = lambda x: pad + (x - x0) / ((x1 - x0) or 1) * (w - 2 * pad)  # noqa: E731
-    sy = lambda y: h - pad - (y - y0) / (y1 - y0) * (h - 2 * pad)  # noqa: E731
-    colors = ["#1f5fbf", "#9a9a9a"]
-    out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="chart" style="width:100%;height:auto">']
-    out.append(f'<line x1="{pad}" y1="{sy(100)}" x2="{w - pad}" y2="{sy(100)}" stroke="#ccc" stroke-dasharray="4"/>' if y0 < 100 < y1 else "")
+    x0, x1 = min(xs), max(xs)
+    y0, y1 = min(ys), max(ys)
+    span = max(y1 - y0, 0.6)
+    y0, y1 = y0 - span * 0.12, y1 + span * 0.12
+    pl, pr, pt, pb = 46, 16, 12, 30
+    sx = lambda x: pl + (x - x0) / ((x1 - x0) or 1) * (w - pl - pr)  # noqa: E731
+    sy = lambda y: h - pb - (y - y0) / (y1 - y0) * (h - pt - pb)  # noqa: E731
+    colors = ["#E8ECF1", "#7F8A99"]
+    out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="chart" style="width:100%;height:auto" '
+           f'data-x0="{x0}" data-x1="{x1}" data-y0="{y0}" data-y1="{y1}" data-pl="{pl}" data-pr="{pr}" data-pt="{pt}" data-pb="{pb}" '
+           f'data-w="{w}" data-h="{h}" data-series="{json.dumps([[l, [[round(x), round(y, 3)] for x, y in s]] for l, s in series]).replace(chr(34), "&quot;")}">']
+    for k in range(5):  # horizontal gridlines + y labels
+        v = y0 + (y1 - y0) * k / 4
+        out.append(f'<line x1="{pl}" y1="{sy(v):.1f}" x2="{w - pr}" y2="{sy(v):.1f}" stroke-dasharray="{"" if k == 0 else "3 5"}"/>')
+        out.append(f'<text x="{pl - 8}" y="{sy(v) + 4:.1f}" text-anchor="end" font-size="11">{v:.1f}</text>')
+    if y0 < 100 < y1:
+        out.append(f'<line class="base" x1="{pl}" y1="{sy(100):.1f}" x2="{w - pr}" y2="{sy(100):.1f}" stroke="#5C6675" stroke-dasharray="6 4"/>')
+        out.append(f'<text x="{w - pr}" y="{sy(100) - 5:.1f}" text-anchor="end" font-size="10">start = 100</text>')
+    import datetime as _dt
+    same_day = (x1 - x0) < 2 * 86400
+    for frac, anc in ((0, "start"), (0.5, "middle"), (1, "end")):
+        ts = x0 + (x1 - x0) * frac
+        d = _dt.datetime.fromtimestamp(ts, _dt.timezone.utc)
+        lab = d.strftime("%H:%M UTC") if same_day else d.strftime("%d %b")
+        out.append(f'<text x="{sx(ts):.1f}" y="{h - 8}" text-anchor="{anc}" font-size="11">{lab}</text>')
     for i, (label, s) in enumerate(series):
         if len(s) < 2:
             continue
         d = " ".join(f"{sx(x):.1f},{sy(y):.1f}" for x, y in s)
-        out.append(f'<polyline fill="none" stroke="{colors[i % 2]}" stroke-width="2" points="{d}"/>')
-        out.append(f'<text x="{w - pad - 4}" y="{16 + 14 * i}" text-anchor="end" font-size="12" fill="{colors[i % 2]}">{label}</text>')
-    out.append(f'<text x="{pad}" y="{h - 8}" font-size="11" fill="#777">index, start = 100 (min {y0:.1f}, max {y1:.1f})</text></svg>')
-    return "".join(out)
+        out.append(f'<polyline fill="none" stroke="{colors[i % 2]}" stroke-width="2" stroke-linejoin="round" points="{d}"/>')
+    out.append('<line class="cur" x1="0" y1="0" x2="0" y2="0" style="display:none"/></svg>')
+    legend = "".join(
+        f'<span class="lg"><i style="background:{colors[i % 2]}"></i>{label} <b>{s[-1][1]:.1f}</b></span>'
+        for i, (label, s) in enumerate(series) if s)
+    return f'<div class="chartwrap"><div class="legend">{legend}<span class="muted">index, start = 100 &middot; hover for values</span></div>{"".join(out)}<div class="tip" style="display:none"></div></div>'
 
 
 def curves(s):
