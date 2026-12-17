@@ -5,10 +5,10 @@
 <div class="warn">{{ caveat }}</div>
 {% if failing %}<div class="warn" style="margin-top:8px"><b>Sources currently failing:</b> {% for f in failing %}{{ f.key }} ({{ f.last_error[:90] }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
 <div class="grid">
-<div class="card kpi hero" data-open="p-open"><b>{{ pf.equity|money }}</b><span>Equity (cash {{ pf.cash|money }})</span></div>
+<div class="card kpi c-gold hero" data-open="p-open"><b>{{ pf.equity|money }}</b><span>Equity (cash {{ pf.cash|money }})</span></div>
 <div class="card kpi" data-open="p-all"><b class="{{ 'good' if pf.ret>=0 else 'bad' }}">{{ pf.ret|pct }}</b><span>Return since start · {% if pf.spy_ret is none %}SPY: awaiting data{% else %}SPY {{ pf.spy_ret|pct }}{% endif %}</span></div>
-<div class="card kpi" data-open="p-closed"><b>{{ done }} / {{ target }}</b><span>Completed trades (goal ≥ {{ target }})</span></div>
-<div class="card kpi" data-open="p-rules"><b>v{{ ver }}</b><span>Rules version · pilot {{ pilot[0] or '?' }} → {{ pilot[1] or '?' }}</span></div>
+<div class="card kpi c-blue" data-open="p-closed"><b>{{ done }} / {{ target }}</b><span>Completed trades (goal ≥ {{ target }})</span></div>
+<div class="card kpi c-purple" data-open="p-rules"><b>v{{ ver }}</b><span>Rules version · pilot {{ pilot[0] or '?' }} → {{ pilot[1] or '?' }}</span></div>
 </div>
 {% set closed = trades|selectattr("status","equalto","CLOSED")|list %}
 {% call panel("p-open", "Open & queued positions (" ~ open_trades|length ~ ")") %}<div class="row"><span>Cash</span><b>{{ pf.cash|money }}</b></div>{{ tradetable(open_trades, "No open positions right now.", px) }}{% endcall %}

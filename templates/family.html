@@ -3,8 +3,8 @@
 {% from "_macros.html" import chartbox %}
 <h1>{{ fam.name }}</h1>
 <div class="grid">
-<div class="card kpi" data-open="p-stake"><b>{{ stake }}%</b><span>Share of the portfolio</span></div>
-<div class="card kpi hero" data-open="p-value"><b>{{ value|money }}</b><span>Current value of your share</span></div>
+<div class="card kpi c-blue" data-open="p-stake"><b>{{ stake }}%</b><span>Share of the portfolio</span></div>
+<div class="card kpi c-gold hero" data-open="p-value"><b>{{ value|money }}</b><span>Current value of your share</span></div>
 <div class="card kpi" data-open="p-ret"><b class="{{ 'good' if ret>=0 else 'bad' }}">{{ ret|pct }}</b><span>Return since start ({{ profit|money }})</span></div>
 </div>
 {% call panel("p-stake", "Where your " ~ stake ~ "% share is invested") %}<div class="row"><span>Your share of the portfolio</span><b>{{ stake }}%</b></div><div class="row"><span>Money put in</span><b>{{ invested|money }}</b></div><div class="tw"><table><tr><th>Stock</th><th>Status</th><th>Bought</th><th>Your share invested</th><th>Your share result</th><th>Why</th></tr>

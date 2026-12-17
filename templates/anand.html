@@ -2,12 +2,12 @@
 {% from "_macros.html" import tradetable, panel %}
 <h1>Overall summary</h1>
 <div class="grid">
-<div class="card kpi hero" data-open="p-value"><b>{{ pf.equity|money }}</b><span>Portfolio value (start $100,000)</span></div>
+<div class="card kpi c-gold hero" data-open="p-value"><b>{{ pf.equity|money }}</b><span>Portfolio value (start $100,000)</span></div>
 <div class="card kpi" data-open="p-ret"><b class="{{ 'good' if pf.ret>=0 else 'bad' }}">{{ pf.ret|pct }}</b><span>Return since start</span></div>
-<div class="card kpi"><b>{{ pf.spy_ret|pct }}</b><span>{% if pf.spy_ret is none %}SPY: awaiting data{% else %}SPY over the same period{% endif %}</span></div>
-<div class="card kpi" data-open="p-closed"><b>{{ st.n }} <small>of {{ target }}</small></b><span>Trades completed</span></div>
-<div class="card kpi" data-open="p-wins"><b>{% if st.win_rate is not none %}{{ '%.0f'|format(st.win_rate) }}%{% else %}-{% endif %}</b><span>Win rate</span></div>
-<div class="card kpi" data-open="p-open"><b>{{ open_n }}</b><span>Positions open now</span></div>
+<div class="card kpi c-blue"><b>{{ pf.spy_ret|pct }}</b><span>{% if pf.spy_ret is none %}SPY: awaiting data{% else %}SPY over the same period{% endif %}</span></div>
+<div class="card kpi c-blue" data-open="p-closed"><b>{{ st.n }} <small>of {{ target }}</small></b><span>Trades completed</span></div>
+<div class="card kpi c-teal" data-open="p-wins"><b>{% if st.win_rate is not none %}{{ '%.0f'|format(st.win_rate) }}%{% else %}-{% endif %}</b><span>Win rate</span></div>
+<div class="card kpi c-orange" data-open="p-open"><b>{{ open_n }}</b><span>Positions open now</span></div>
 </div>
 {% call panel("p-value", "What the portfolio value is made of") %}<div class="row"><span>Cash</span><b>{{ pf.cash|money }}</b></div><div class="row"><span>Invested in {{ open_list|length }} open position(s)</span><b>{{ (pf.equity - pf.cash)|money }}</b></div><div class="row"><span>Total portfolio value</span><b>{{ pf.equity|money }}</b></div>{{ tradetable(open_list, "No open positions right now.") }}{% endcall %}
 {% call panel("p-ret", "Every trade behind the return since start") %}{{ tradetable(open_list + closed_list, "No trades yet.") }}{% endcall %}

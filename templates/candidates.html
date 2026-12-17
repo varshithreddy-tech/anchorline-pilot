@@ -15,10 +15,10 @@ Decision <select name="decision"><option value="">all</option>{% for d in decisi
 {% if health.by_kind %}<br><span class="muted">Failure kinds: {% for k, v in health.by_kind.items() %}{{ k }} × {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</div>
 <details><summary>What each decision means</summary><div class="tw"><table>{% for code, why in legend %}<tr><td><span class="tag {{ 'traded' if code=='TRADED' }}">{{ code }}</span></td><td>{{ why }}</td></tr>{% endfor %}</table></div></details>
 <div class="grid">
-<div class="card kpi" data-open="p-read"><b>{{ n_read }}</b><span>News items read (click for the outcome breakdown)</span></div>
-<div class="card kpi" data-scroll="all-cands"><b>{{ decision_counts|sum(attribute="n") }}</b><span>Candidates scored (jump to the list)</span></div>
-<div class="card kpi" data-scroll="trades-made"><b>{{ traded_rows|length }}</b><span>Became trades (jump to the list)</span></div>
-<div class="card kpi" data-open="p-ai"><b>{{ health.calls }}</b><span>AI calls, last 24 h (click for health)</span></div>
+<div class="card kpi c-blue" data-open="p-read"><b>{{ n_read }}</b><span>News items read (click for the outcome breakdown)</span></div>
+<div class="card kpi c-purple" data-scroll="all-cands"><b>{{ decision_counts|sum(attribute="n") }}</b><span>Candidates scored (jump to the list)</span></div>
+<div class="card kpi c-teal" data-scroll="trades-made"><b>{{ traded_rows|length }}</b><span>Became trades (jump to the list)</span></div>
+<div class="card kpi c-orange" data-open="p-ai"><b>{{ health.calls }}</b><span>AI calls, last 24 h (click for health)</span></div>
 </div>
 {% call panel("p-read", "What happened to every scored item") %}{% for d in decision_counts %}<div class="row"><span><a href="/candidates?decision={{ d.code }}">{{ d.code }}</a> <span class="muted">{{ dict(legend).get(d.code, '') }}</span></span><b>{{ d.n }}</b></div>{% endfor %}{% endcall %}
 {% call panel("p-ai", "AI health, last 24 h") %}<div class="row"><span>Calls</span><b>{{ health.calls }}</b></div><div class="row"><span>Failures (recovered {{ health.recovered }})</span><b>{{ health.failures }}</b></div><div class="row"><span>Items ended as AI_ERROR</span><b>{{ health.ai_error }} of {{ health.scored }}</b></div>{% endcall %}
