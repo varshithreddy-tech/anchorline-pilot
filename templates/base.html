@@ -32,6 +32,17 @@ p{margin:8px 0}
 .kpi:has(b.good){border-top-color:var(--good)}.kpi:has(b.bad){border-top-color:var(--bad)}
 .hero{grid-column:span 2;padding:28px 26px}.hero b{font-size:42px!important}.hero span{font-size:13px!important}
 .kpi.c-gold b{color:#C9A961}.kpi.c-gold{border-top-color:#C9A961}.kpi.c-blue b{color:#4DA3FF}.kpi.c-blue{border-top-color:#4DA3FF}.kpi.c-teal b{color:#2DD4BF}.kpi.c-teal{border-top-color:#2DD4BF}.kpi.c-orange b{color:#FF9F43}.kpi.c-orange{border-top-color:#FF9F43}.kpi.c-purple b{color:#A78BFA}.kpi.c-purple{border-top-color:#A78BFA}
+
+.kpi{--c:#5C6675}.kpi.c-gold,.vcard.v-gold{--c:#C9A961}.kpi.c-blue,.vcard.v-blue{--c:#4DA3FF}.kpi.c-teal,.vcard.v-teal{--c:#2DD4BF}.kpi.c-orange{--c:#FF9F43}.kpi.c-purple,.vcard.v-purple{--c:#A78BFA}
+.kpi:has(b.good){--c:var(--good)}.kpi:has(b.bad){--c:var(--bad)}
+.kpi,.vcard{background-image:linear-gradient(145deg,var(--card2),var(--card));box-shadow:0 6px 14px rgba(0,0,0,.35);transition:transform .12s ease-out,box-shadow .25s,border-color .25s;animation:rise .5s backwards;overflow:hidden}
+.grid>*:nth-child(2){animation-delay:.07s}.grid>*:nth-child(3){animation-delay:.14s}.grid>*:nth-child(4){animation-delay:.21s}.grid>*:nth-child(5){animation-delay:.28s}.grid>*:nth-child(6){animation-delay:.35s}
+@keyframes rise{from{opacity:0;transform:perspective(900px) translateY(14px) rotateX(10deg)}}
+.kpi::before,.vcard::before{content:"";position:absolute;inset:0;background:radial-gradient(180px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.09),transparent 60%);opacity:0;transition:opacity .2s;pointer-events:none}
+.kpi:hover::before,.vcard:hover::before{opacity:1}
+.kpi:hover,.vcard:hover{box-shadow:0 18px 32px rgba(0,0,0,.55),0 0 26px -8px var(--c);border-color:var(--c)}
+.kpi.click:active,.vcard:active{transform:scale(.97)!important;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+@media(prefers-reduced-motion:reduce){.kpi,.vcard{animation:none}}
 .zero{color:var(--faint)!important}
 @media(max-width:700px){.hero{grid-column:auto}.hero b{font-size:32px!important}}.kpi b{display:block;font:500 28px/1.15 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .kpi b small{font-size:14px;color:var(--muted);font-weight:400}.kpi span{display:block;color:var(--muted);font-size:12px;margin-top:8px}
@@ -153,6 +164,11 @@ var cx=pl+(best-x0)/((x1-x0)||1)*(W-pl-pr);cur.setAttribute("x1",cx);cur.setAttr
 var h="<div class=muted>"+fmt(best)+"</div>";S.forEach(function(s,i){var q=null,qd=1e18;s[1].forEach(function(p){var d=Math.abs(p[0]-best);if(d<qd){qd=d;q=p}});if(q&&qd<5400)h+="<div><span style='color:"+cols[i%2]+"'>&#9679;</span> "+s[0]+": <b>"+q[1].toFixed(2)+"</b> ("+(q[1]-100>=0?"+":"")+(q[1]-100).toFixed(2)+"%)</div>"});
 tip.innerHTML=h;tip.style.display="block";var wr=wrap.getBoundingClientRect(),left=e.clientX-wr.left+14;if(left+tip.offsetWidth>wr.width)left=e.clientX-wr.left-tip.offsetWidth-14;tip.style.left=left+"px";tip.style.top=(e.clientY-wr.top-10)+"px"}
 sv.addEventListener("mousemove",mv);sv.addEventListener("mouseleave",function(){tip.style.display="none";cur.style.display="none"})});
+
+if(window.matchMedia&&matchMedia("(hover:hover) and (prefers-reduced-motion:no-preference)").matches){document.querySelectorAll(".kpi,.vcard").forEach(function(c){
+c.addEventListener("mousemove",function(e){var r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+c.style.transform="perspective(900px) rotateX("+Math.round((0.5-y)*10)+"deg) rotateY("+Math.round((x-0.5)*10)+"deg) translateY(-4px)";c.style.setProperty("--mx",Math.round(x*100)+"%");c.style.setProperty("--my",Math.round(y*100)+"%")});
+c.addEventListener("mouseleave",function(){c.style.transform=""})})}
 function val(td){var t=td.textContent.trim().replace(/[$,%\s]/g,"");var n=parseFloat(t);return isNaN(n)?td.textContent.trim().toLowerCase():n}
 document.querySelectorAll(".tw table").forEach(function(tb){var hs=tb.querySelectorAll("tr:first-child th");if(!hs.length)return;
 hs.forEach(function(th,i){th.classList.add("s");th.addEventListener("click",function(){var asc=!th.classList.contains("asc");
