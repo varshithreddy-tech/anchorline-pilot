@@ -150,7 +150,10 @@ def candidates(day: str, decision: str):
         scored = s.query(Candidate).filter(Candidate.created_at >= since).count()
         health = dict(calls=calls, failures=len(fails), recovered=sum(1 for f in fails if f.recovered), by_kind=by_kind,
                       ai_error=ai_err, scored=scored, rate=(100 * ai_err / scored) if scored else 0.0)
-        return dict(rows=rows, traded_rows=traded_rows, days=days, decisions=decisions, sel_day=day, sel_dec=decision, daily=daily, health=health, legend=DECISIONS)
+        counts = s.execute(select(Candidate.decision, func.count()).group_by(Candidate.decision).order_by(func.count().desc())).all()
+        decision_counts = [dict(code=c, n=n) for c, n in counts]
+        n_read = s.query(NewsItem).count()
+        return dict(decision_counts=decision_counts, n_read=n_read, rows=rows, traded_rows=traded_rows, days=days, decisions=decisions, sel_day=day, sel_dec=decision, daily=daily, health=health, legend=DECISIONS)
 
 
 def family(fid: str):
@@ -174,8 +177,19 @@ def family(fid: str):
                              f"Your family's slice of that trade: {t.pnl * share:+,.0f} USD. Bought because: {t.reason}")
             else:
                 lines.append(f"Holding {t.ticker} since {t.buy_date}. Bought because: {t.reason}")
-        return dict(fam=fam, value=value, invested=invested, ret=ret, chart=chart, lines=lines, pf=pf, note=config.families()["note"],
+        mine = []
+        for x in s.execute(select(Trade).where(Trade.status.in_(["OPEN", "CLOSING", "CLOSED"])).order_by(Trade.id.desc())).scalars():
+            cost = (x.shares or 0) * (x.entry_price or x.plan_price or 0)
+            mine.append(dict(ticker=x.ticker, status=x.status, buy_date=x.buy_date, cost_share=cost * share,
+                             pnl_share=(x.pnl * share) if x.pnl is not None else None, return_pct=x.return_pct, reason=x.reason, news_url=x.news_url))
+        return dict(fam=fam, value=value, invested=invested, ret=ret, chart=chart, lines=lines, pf=pf, note=config.families()["note"], mine=mine,
                     stake=fam["stake_pct"], profit=value - invested)
+
+
+def _trade_dict(t) -> dict:
+    return dict(ticker=t.ticker, status=t.status, shares=t.shares, entry_price=t.entry_price, plan_price=t.plan_price, stop=t.stop, target=t.target,
+                return_pct=t.return_pct, pnl=t.pnl, exit_reason=t.exit_reason, exit_price=t.exit_price, reason=t.reason, news_url=t.news_url,
+                buy_date=t.buy_date or t.queued_date, closed_at=t.closed_at)
 
 
 def anand():
@@ -184,4 +198,9 @@ def anand():
         st = trade_stats(s)
         ver, cur = settings_store.current(s)
         open_n = s.query(Trade).filter(Trade.status == "OPEN").count()
-        return dict(pf=pf, st=st, open_n=open_n, cap=min(cur["max_position_pct"], 10), target=cur["target_completed_trades"])
+        allt = s.execute(select(Trade).where(Trade.status.in_(["OPEN", "CLOSING", "CLOSED"])).order_by(Trade.id.desc())).scalars().all()
+        open_list = [_trade_dict(x) for x in allt if x.status in ("OPEN", "CLOSING")]
+        closed_list = [_trade_dict(x) for x in allt if x.status == "CLOSED"]
+        return dict(pf=pf, st=st, open_n=open_n, cap=min(cur["max_position_pct"], 10), target=cur["target_completed_trades"],
+                    open_list=open_list, closed_list=closed_list, wins=sum(1 for x in closed_list if (x["pnl"] or 0) > 0),
+                    losses=sum(1 for x in closed_list if (x["pnl"] or 0) <= 0))

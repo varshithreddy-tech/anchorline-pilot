@@ -1,14 +1,20 @@
 {% extends "base.html" %}{% block title %}Karthik — Anchorline pilot{% endblock %}{% block content %}
+{% from "_macros.html" import tradetable, panel %}
 {% from "_macros.html" import chartbox %}
 <h1>Karthik — full picture</h1>
 <div class="warn">{{ caveat }}</div>
 {% if failing %}<div class="warn" style="margin-top:8px"><b>Sources currently failing:</b> {% for f in failing %}{{ f.key }} ({{ f.last_error[:90] }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
 <div class="grid">
-<div class="card kpi hero"><b>{{ pf.equity|money }}</b><span>Equity (cash {{ pf.cash|money }})</span></div>
-<div class="card kpi"><b class="{{ 'good' if pf.ret>=0 else 'bad' }}">{{ pf.ret|pct }}</b><span>Return since start · {% if pf.spy_ret is none %}SPY: awaiting data{% else %}SPY {{ pf.spy_ret|pct }}{% endif %}</span></div>
-<div class="card kpi"><b>{{ done }} / {{ target }}</b><span>Completed trades (goal ≥ {{ target }})</span></div>
-<div class="card kpi"><b>v{{ ver }}</b><span>Rules version · pilot {{ pilot[0] or '?' }} → {{ pilot[1] or '?' }}</span></div>
+<div class="card kpi hero" data-open="p-open"><b>{{ pf.equity|money }}</b><span>Equity (cash {{ pf.cash|money }})</span></div>
+<div class="card kpi" data-open="p-all"><b class="{{ 'good' if pf.ret>=0 else 'bad' }}">{{ pf.ret|pct }}</b><span>Return since start · {% if pf.spy_ret is none %}SPY: awaiting data{% else %}SPY {{ pf.spy_ret|pct }}{% endif %}</span></div>
+<div class="card kpi" data-open="p-closed"><b>{{ done }} / {{ target }}</b><span>Completed trades (goal ≥ {{ target }})</span></div>
+<div class="card kpi" data-open="p-rules"><b>v{{ ver }}</b><span>Rules version · pilot {{ pilot[0] or '?' }} → {{ pilot[1] or '?' }}</span></div>
 </div>
+{% set closed = trades|selectattr("status","equalto","CLOSED")|list %}
+{% call panel("p-open", "Open & queued positions (" ~ open_trades|length ~ ")") %}<div class="row"><span>Cash</span><b>{{ pf.cash|money }}</b></div>{{ tradetable(open_trades, "No open positions right now.") }}{% endcall %}
+{% call panel("p-all", "Every trade, newest first") %}{{ tradetable(trades|list, "No trades yet.") }}{% endcall %}
+{% call panel("p-closed", "Completed trades (" ~ closed|length ~ ")") %}{{ tradetable(closed, "No completed trades yet.") }}{% endcall %}
+{% call panel("p-rules", "Rules history") %}{% for r in settings_history %}<div class="row"><span>v{{ r.version }} &middot; {{ r.created_at|dt }} &middot; {{ r.source }}</span><span class="muted">{% for k in r.changed_keys %}{{ k }} = {{ r.values[k] }}; {% else %}{{ r.note }}{% endfor %}</span></div>{% endfor %}{% endcall %}
 <h2>Equity curve vs SPY</h2>{{ chartbox(chart) }}
 <h2>Open &amp; queued positions</h2><div class="tw"><table><tr><th>Ticker</th><th>Status</th><th>Shares</th><th>Entry</th><th>Stop</th><th>Target</th><th>Bought</th><th>Why</th></tr>
 {% for t in open_trades %}<tr><td><b>{{ t.ticker }}</b></td><td>{{ t.status }}</td><td>{{ t.shares }}</td><td>{{ t.entry_price or t.plan_price }}</td><td>{{ t.stop }}</td><td>{{ t.target }}</td><td>{{ t.buy_date or t.queued_date }}</td><td>{{ t.reason }}</td></tr>

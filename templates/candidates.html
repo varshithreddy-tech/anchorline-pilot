@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% block title %}Candidates — Anchorline pilot{% endblock %}{% block content %}
+{% from "_macros.html" import tradetable, panel %}
 {% macro crow(c) %}<tr><td>{{ c.created_at|dt }}</td><td>{{ c.news.source.name }}</td><td><b>{{ c.ticker }}</b></td>
 <td><a href="{{ c.news.url }}" target="_blank" rel="noopener">{{ c.news.title[:140] }}</a></td><td>{{ c.form.event_type or '' }}</td>
 <td>{% if c.form %}new: {{ c.form.is_new_information }}, fact: {{ c.form.is_fact_not_opinion }}, {{ c.form.direction }}, materiality {{ c.form.materiality }}<br><span class="muted">{{ c.form.reason }}</span>{% endif %}</td>
@@ -13,13 +14,21 @@ Decision <select name="decision"><option value="">all</option>{% for d in decisi
 <span class="dot {{ "r" if health.ai_error else "g" }}"></span>{{ health.ai_error }} of {{ health.scored }} scored items ended as <span class="tag">AI_ERROR</span> ({{ '%.1f'|format(health.rate) }}%).
 {% if health.by_kind %}<br><span class="muted">Failure kinds: {% for k, v in health.by_kind.items() %}{{ k }} × {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</div>
 <details><summary>What each decision means</summary><div class="tw"><table>{% for code, why in legend %}<tr><td><span class="tag {{ 'traded' if code=='TRADED' }}">{{ code }}</span></td><td>{{ why }}</td></tr>{% endfor %}</table></div></details>
+<div class="grid">
+<div class="card kpi" data-open="p-read"><b>{{ n_read }}</b><span>News items read (click for the outcome breakdown)</span></div>
+<div class="card kpi" data-scroll="all-cands"><b>{{ decision_counts|sum(attribute="n") }}</b><span>Candidates scored (jump to the list)</span></div>
+<div class="card kpi" data-scroll="trades-made"><b>{{ traded_rows|length }}</b><span>Became trades (jump to the list)</span></div>
+<div class="card kpi" data-open="p-ai"><b>{{ health.calls }}</b><span>AI calls, last 24 h (click for health)</span></div>
+</div>
+{% call panel("p-read", "What happened to every scored item") %}{% for d in decision_counts %}<div class="row"><span><a href="/candidates?decision={{ d.code }}">{{ d.code }}</a> <span class="muted">{{ dict(legend).get(d.code, '') }}</span></span><b>{{ d.n }}</b></div>{% endfor %}{% endcall %}
+{% call panel("p-ai", "AI health, last 24 h") %}<div class="row"><span>Calls</span><b>{{ health.calls }}</b></div><div class="row"><span>Failures (recovered {{ health.recovered }})</span><b>{{ health.failures }}</b></div><div class="row"><span>Items ended as AI_ERROR</span><b>{{ health.ai_error }} of {{ health.scored }}</b></div>{% endcall %}
 <h2>Daily counts: items read → candidates scored → traded</h2>
 <div class="tw"><table><tr><th>Day</th><th>Read</th><th>Candidates</th><th>Traded</th></tr>
 {% for d in daily %}<tr><td>{{ d.day }}</td><td>{{ d.read }}</td><td>{{ d.cands }}</td><td>{{ d.traded }}</td></tr>{% endfor %}</table></div>
-<h2>Trades made</h2><p class="muted">The {{ traded_rows|length }} news items that became trades, and why.</p>
+<h2 id="trades-made">Trades made</h2><p class="muted">The {{ traded_rows|length }} news items that became trades, and why.</p>
 <div class="tw"><table><tr><th>Time</th><th>Source</th><th>Ticker</th><th>Headline</th><th>Event</th><th>AI form</th><th>Trust</th><th>Fresh</th><th>Score</th><th>Decision</th></tr>
 {% for c in traded_rows %}{{ crow(c) }}{% else %}<tr><td colspan="10" class="muted">No trades yet.</td></tr>{% endfor %}</table></div>
-<h2>Candidates (newest first)</h2>
+<h2 id="all-cands">Candidates (newest first)</h2>
 <div class="tw"><table><tr><th>Time</th><th>Source</th><th>Ticker</th><th>Headline</th><th>Event</th><th>AI form</th><th>Trust</th><th>Fresh</th><th>Score</th><th>Decision</th></tr>
 {% for c in rows %}{{ crow(c) }}{% else %}<tr><td colspan="10" class="muted">Nothing scored yet.</td></tr>{% endfor %}</table></div>
 <p><a href="/karthik">← Karthik's page</a></p>{% endblock %}

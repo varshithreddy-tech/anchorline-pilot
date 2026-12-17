@@ -1,12 +1,25 @@
 {% extends "base.html" %}{% block title %}{{ fam.name }} — Anchorline pilot{% endblock %}{% block content %}
+{% from "_macros.html" import tradetable, panel %}
 {% from "_macros.html" import chartbox %}
 <h1>{{ fam.name }}</h1>
 <p class="warn">Stakes shown are illustrative sample numbers, not real client data. {{ note }}</p>
 <div class="grid">
-<div class="card kpi"><b>{{ stake }}%</b><span>Share of the portfolio</span></div>
-<div class="card kpi hero"><b>{{ value|money }}</b><span>Current value of your share</span></div>
-<div class="card kpi"><b class="{{ 'good' if ret>=0 else 'bad' }}">{{ ret|pct }}</b><span>Return since start ({{ profit|money }})</span></div>
+<div class="card kpi" data-open="p-stake"><b>{{ stake }}%</b><span>Share of the portfolio</span></div>
+<div class="card kpi hero" data-open="p-value"><b>{{ value|money }}</b><span>Current value of your share</span></div>
+<div class="card kpi" data-open="p-ret"><b class="{{ 'good' if ret>=0 else 'bad' }}">{{ ret|pct }}</b><span>Return since start ({{ profit|money }})</span></div>
 </div>
+{% call panel("p-stake", "Where your " ~ stake ~ "% share is invested") %}<div class="row"><span>Your share of the portfolio</span><b>{{ stake }}%</b></div><div class="row"><span>Money put in</span><b>{{ invested|money }}</b></div><div class="tw"><table><tr><th>Stock</th><th>Status</th><th>Bought</th><th>Your share invested</th><th>Your share result</th><th>Why</th></tr>
+{% for x in mine %}<tr><td><b>{{ x.ticker }}</b></td><td><span class="tag">{{ x.status }}</span></td><td>{{ x.buy_date or '' }}</td><td>{{ x.cost_share|money }}</td>
+<td>{% if x.pnl_share is not none %}<span class="{{ 'good' if x.pnl_share>=0 else 'bad' }}">{{ x.pnl_share|money }} ({{ x.return_pct|pct }})</span>{% else %}<span class="muted">open</span>{% endif %}</td>
+<td>{{ x.reason }}<br><a href="{{ x.news_url }}" target="_blank" rel="noopener">news link</a></td></tr>{% else %}<tr><td colspan="6" class="muted">No trades yet.</td></tr>{% endfor %}</table></div>{% endcall %}
+{% call panel("p-value", "What makes up the current value") %}<div class="row"><span>Current value of your share</span><b>{{ value|money }}</b></div><div class="row"><span>Money put in</span><b>{{ invested|money }}</b></div><div class="tw"><table><tr><th>Stock</th><th>Status</th><th>Bought</th><th>Your share invested</th><th>Your share result</th><th>Why</th></tr>
+{% for x in mine %}<tr><td><b>{{ x.ticker }}</b></td><td><span class="tag">{{ x.status }}</span></td><td>{{ x.buy_date or '' }}</td><td>{{ x.cost_share|money }}</td>
+<td>{% if x.pnl_share is not none %}<span class="{{ 'good' if x.pnl_share>=0 else 'bad' }}">{{ x.pnl_share|money }} ({{ x.return_pct|pct }})</span>{% else %}<span class="muted">open</span>{% endif %}</td>
+<td>{{ x.reason }}<br><a href="{{ x.news_url }}" target="_blank" rel="noopener">news link</a></td></tr>{% else %}<tr><td colspan="6" class="muted">No trades yet.</td></tr>{% endfor %}</table></div>{% endcall %}
+{% call panel("p-ret", "Trades behind your return") %}<div class="row"><span>Profit so far</span><b class="{{ 'good' if profit>=0 else 'bad' }}">{{ profit|money }}</b></div><div class="tw"><table><tr><th>Stock</th><th>Status</th><th>Bought</th><th>Your share invested</th><th>Your share result</th><th>Why</th></tr>
+{% for x in mine %}<tr><td><b>{{ x.ticker }}</b></td><td><span class="tag">{{ x.status }}</span></td><td>{{ x.buy_date or '' }}</td><td>{{ x.cost_share|money }}</td>
+<td>{% if x.pnl_share is not none %}<span class="{{ 'good' if x.pnl_share>=0 else 'bad' }}">{{ x.pnl_share|money }} ({{ x.return_pct|pct }})</span>{% else %}<span class="muted">open</span>{% endif %}</td>
+<td>{{ x.reason }}<br><a href="{{ x.news_url }}" target="_blank" rel="noopener">news link</a></td></tr>{% else %}<tr><td colspan="6" class="muted">No trades yet.</td></tr>{% endfor %}</table></div>{% endcall %}
 <h2>Your share over time</h2>{{ chartbox(chart) }}
 <h2>Recent trades in plain English</h2>
 <div class="card">{% if lines %}<ul>{% for l in lines %}<li>{{ l }}</li>{% endfor %}</ul>{% else %}<p class="muted">No trades yet. The system only trades when a specific company news event passes the committee's rules.</p>{% endif %}</div>
