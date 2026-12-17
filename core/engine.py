@@ -130,6 +130,13 @@ def take_snapshot(s, ctx):
     except Exception:  # noqa: BLE001
         spy = None
     s.add(Snapshot(day=ctx["day"], equity=eq, cash=cash, spy=spy))
+    try:  # display only: remember each position's price for the dashboard
+        from storage.db import kv_set
+        from storage.models import now as _now
+        kv_set(s, "position_prices", {"as_of": _now().isoformat(),
+                                      "prices": {sym: float(p.current_price) for sym, p in positions_map().items()}})
+    except Exception:  # noqa: BLE001
+        pass
     s.flush()
     return eq, cash
 

@@ -90,7 +90,7 @@ def karthik():
                      for k, v in sorted(costs.items(), reverse=True)]
         done = s.query(Trade).filter(Trade.status == "CLOSED").count()
         return dict(
-            pf=portfolio(s), chart=svg_chart([("Portfolio", eq), ("SPY", sp)]), trades=trades,
+            pf=portfolio(s), px=_prices(s), chart=svg_chart([("Portfolio", eq), ("SPY", sp)]), trades=trades,
             open_trades=[t for t in trades if t.status in ("OPEN", "CLOSING", "SUBMITTED", "QUEUED")],
             sources=src, settings_history=settings_store.history(s), cur=cur, ver=ver,
             emails=s.execute(select(EmailMsg).order_by(EmailMsg.received_at.desc()).limit(50)).scalars().all(),
@@ -186,8 +186,14 @@ def family(fid: str):
                     stake=fam["stake_pct"], profit=value - invested)
 
 
-def _trade_dict(t) -> dict:
-    return dict(ticker=t.ticker, status=t.status, shares=t.shares, entry_price=t.entry_price, plan_price=t.plan_price, stop=t.stop, target=t.target,
+def _prices(s) -> dict:
+    from storage.db import kv_get
+    return kv_get(s, "position_prices") or {}
+
+
+def _trade_dict(t, px=None) -> dict:
+    cur = ((px or {}).get("prices") or {}).get(t.ticker) if t.status in ("OPEN", "CLOSING") else None
+    return dict(current_price=cur, price_as_of=(px or {}).get("as_of"), ticker=t.ticker, status=t.status, shares=t.shares, entry_price=t.entry_price, plan_price=t.plan_price, stop=t.stop, target=t.target,
                 return_pct=t.return_pct, pnl=t.pnl, exit_reason=t.exit_reason, exit_price=t.exit_price, reason=t.reason, news_url=t.news_url,
                 buy_date=t.buy_date or t.queued_date, closed_at=t.closed_at)
 
@@ -199,8 +205,9 @@ def anand():
         ver, cur = settings_store.current(s)
         open_n = s.query(Trade).filter(Trade.status == "OPEN").count()
         allt = s.execute(select(Trade).where(Trade.status.in_(["OPEN", "CLOSING", "CLOSED"])).order_by(Trade.id.desc())).scalars().all()
-        open_list = [_trade_dict(x) for x in allt if x.status in ("OPEN", "CLOSING")]
-        closed_list = [_trade_dict(x) for x in allt if x.status == "CLOSED"]
+        px = _prices(s)
+        open_list = [_trade_dict(x, px) for x in allt if x.status in ("OPEN", "CLOSING")]
+        closed_list = [_trade_dict(x, px) for x in allt if x.status == "CLOSED"]
         return dict(pf=pf, st=st, open_n=open_n, cap=min(cur["max_position_pct"], 10), target=cur["target_completed_trades"],
                     open_list=open_list, closed_list=closed_list, wins=sum(1 for x in closed_list if (x["pnl"] or 0) > 0),
                     losses=sum(1 for x in closed_list if (x["pnl"] or 0) <= 0))
