@@ -28,7 +28,7 @@ def svg_chart(series: list[tuple[str, list[tuple[float, float]]]], w=720, h=260)
     pl, pr, pt, pb = 46, 16, 12, 30
     sx = lambda x: pl + (x - x0) / ((x1 - x0) or 1) * (w - pl - pr)  # noqa: E731
     sy = lambda y: h - pb - (y - y0) / (y1 - y0) * (h - pt - pb)  # noqa: E731
-    colors = ["#E8ECF1", "#7F8A99"]
+    colors = ["#C9A961", "#4DA3FF"]
     out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="chart" style="width:100%;height:auto" '
            f'data-x0="{x0}" data-x1="{x1}" data-y0="{y0}" data-y1="{y1}" data-pl="{pl}" data-pr="{pr}" data-pt="{pt}" data-pb="{pb}" '
            f'data-w="{w}" data-h="{h}" data-series="{json.dumps([[l, [[round(x), round(y, 3)] for x, y in s]] for l, s in series]).replace(chr(34), "&quot;")}">']
@@ -55,7 +55,7 @@ def svg_chart(series: list[tuple[str, list[tuple[float, float]]]], w=720, h=260)
     legend = "".join(
         f'<span class="lg"><i style="background:{colors[i % 2]}"></i>{label} <b>{s[-1][1]:.1f}</b></span>'
         for i, (label, s) in enumerate(series) if s)
-    return f'<div class="chartwrap"><div class="legend">{legend}<span class="muted">index, start = 100 &middot; hover for values</span></div>{"".join(out)}<div class="tip" style="display:none"></div></div>'
+    return f'<div class="chartwrap"><div class="legend">{legend}<span class="muted">index, start = 100 &middot; hover for values</span></div><div class="muted note">SPY = SPDR S&amp;P 500 ETF Trust, a fund that tracks the S&amp;P 500 (the 500 largest US companies). We use it as the market benchmark.</div>{"".join(out)}<div class="tip" style="display:none"></div></div>'
 
 
 def curves(s):
