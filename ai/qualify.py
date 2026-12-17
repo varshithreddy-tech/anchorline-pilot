@@ -158,6 +158,11 @@ def judge(s, items: list[dict], settings: dict) -> dict[int, "Form | AIFailure"]
     head = prompt("qualify.txt").replace("{constraints}", "\n".join(f"- {c}" for c in cons) or "- (none)") \
         .replace("{banned_sectors}", ", ".join(settings.get("banned_sectors") or []) or "none") \
         .replace("{banned_tickers}", ", ".join(settings.get("banned_tickers") or []) or "none")
+    try:
+        from core import feedback as _fb
+        head += _fb.lessons_text(s)
+    except Exception:  # noqa: BLE001
+        pass
     results: dict[int, Form | AIFailure] = {}
     for start in range(0, len(items), BATCH):
         chunk = items[start:start + BATCH]

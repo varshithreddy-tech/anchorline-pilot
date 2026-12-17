@@ -4,7 +4,7 @@
 <td><a href="{{ c.news.url }}" target="_blank" rel="noopener">{{ c.news.title[:140] }}</a></td><td>{{ c.form.event_type or '' }}</td>
 <td>{% if c.form %}new: {{ c.form.is_new_information }}, fact: {{ c.form.is_fact_not_opinion }}, {{ c.form.direction }}, materiality {{ c.form.materiality }}<br><span class="muted">{{ c.form.reason }}</span>{% endif %}</td>
 <td>{{ '%.2f'|format(c.trust) }}</td><td>{{ c.freshness }}</td><td>{{ '%.2f'|format(c.score) }}</td>
-<td>{% if c.decision in ['TRADED','QUEUED'] %}<span class="pill buy">BUY</span>{% elif c.decision in SKIP %}<span class="pill skip">SKIP</span>{% else %}<span class="pill reject">REJECT</span>{% endif %}<span class="code">{{ c.decision }}</span><span class="muted">{{ c.detail }}</span></td></tr>
+<td>{% if c.decision in ['TRADED','QUEUED'] %}<span class="pill buy">BUY</span>{% elif c.decision in SKIP %}<span class="pill skip">SKIP</span> <button type="button" class="ovr" data-cid="{{ c.id }}" data-t="{{ c.ticker }}">Change to BUY</button>{% else %}<span class="pill reject">REJECT</span>{% endif %}<span class="code">{{ c.decision }}</span><span class="muted">{{ c.detail }}</span></td></tr>
 {% endmacro %}
 {% set SKIP = ["NOT_POSITIVE","NOT_NEW_INFO","NOT_FACT","SCORE_BELOW_BAR","MATERIALITY_TOO_LOW","FILTERED_OUT","LOW_VOLUME","PRICE_BELOW_MIN","NOT_US_LISTED","SOURCE_MUTED"] %}
 {{ pagehead("Screening", "Every news item scored, and why it did or didn't become a trade", "#A78BFA", "screening") }}

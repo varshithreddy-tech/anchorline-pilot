@@ -9,7 +9,7 @@ def _m001(engine):
     Base.metadata.create_all(engine)
 
 
-MIGRATIONS = [(1, "create all tables", _m001), (2, "llm_failures table", _m001)]  # create_all only adds missing tables
+MIGRATIONS = [(1, "create all tables", _m001), (2, "llm_failures table", _m001), (3, "feedback table", _m001)]  # create_all only adds missing tables
 
 
 def migrate(engine):

@@ -32,5 +32,12 @@ def apply_close(s, trade, exit_price: float, reason: str, spy_exit: float | None
         if was_muted and not src.muted:
             note += "; source un-muted"
         s.add(TrustChange(source_id=src.id, trade_id=trade.id, old=old, new=new, excess_pct=excess, note=note))
+    try:   # manager feedback on this trade gets its outcome once the trade closes
+        from storage.models import Feedback
+        from sqlalchemy import select as _sel
+        for fb in s.execute(_sel(Feedback).where(Feedback.trade_id == trade.id)).scalars():
+            fb.outcome_pct = trade.return_pct
+    except Exception:  # noqa: BLE001
+        pass
     s.flush()
     return excess

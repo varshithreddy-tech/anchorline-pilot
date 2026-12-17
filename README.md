@@ -132,3 +132,15 @@ Pilot window: **17-23 Dec 2026** (US trading days 17, 18, 21, 22, 23 = 5 days); 
 
 ## Scripts
 `scripts/simulate.py` re-scores recent news under the current rules without placing orders (result of the final run: `sim_out.txt`); `scripts/funnel.py` shows the news funnel; `scripts/reset_pilot.py --dry-run | --yes`.
+
+## Manager feedback loop
+
+* **Skip → BUY (Screening page).** Every SKIP row has a "Change to BUY" button. The manager must type a reason; the system then re-checks the hard
+  safety rules (8%/10% cap, cash floor, daily and risk limits, tradable/price/volume gates, shell companies, banned names, offer-capped targets,
+  already up 5% since the news, link must open, pilot window) and shows the planned order. Judgement rules (not positive, not new, score below the bar,
+  materiality) can be overridden. The manager then answers "Buy now?": Yes places the paper order (or queues it for the next open if the market is
+  closed) with the usual stop, target and 3-day exit, labelled MANUAL OVERRIDE; No places nothing and keeps the reason as feedback.
+* **"Should not have been bought" (Manager page, trade journal).** A reason (and optional category) is stored; optionally the open position is sold at
+  market or a queued buy is cancelled. If the same source is flagged again its trust drops by 0.05 (recorded as a trust change).
+* **Learning.** All feedback is stored in the `feedback` table with the outcome once the trade closes, listed on the Manager page, and the latest ten
+  items are added to the scoring prompt as "lessons from the manager" (they inform judgement and never override the rules).

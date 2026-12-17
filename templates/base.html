@@ -51,6 +51,16 @@ p{margin:8px 0}
 .phd h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.01em;line-height:1.2;text-shadow:0 3px 10px rgba(0,0,0,.55);transform:translateZ(16px)}
 .phd h1::after{content:"";display:block;width:52px;height:3px;border-radius:2px;background:var(--c);margin-top:8px;box-shadow:0 0 12px -1px var(--c)}
 .phd p{margin:9px 0 0;font-size:13px;color:var(--muted)}
+
+.ovr,.flag{font-size:11px;padding:3px 9px;margin-left:6px;border-radius:6px;color:var(--gold);border-color:rgba(201,169,97,.4);white-space:nowrap}
+.flag{margin:6px 0 0;color:var(--bad);border-color:rgba(234,57,67,.4)}
+.ovr:hover{border-color:var(--gold)}.flag:hover{border-color:var(--bad)}
+.mback{position:fixed;inset:0;background:rgba(5,7,9,.72);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.mback.on{display:flex}.modal{width:min(520px,100%);background:var(--card);border:1px solid #3A4350;border-radius:14px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.6);animation:fade .18s ease}
+.modal h3{margin:0 0 4px;font-size:17px}.modal textarea{width:100%;min-height:88px;margin:10px 0}.modal .row2{display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.modal .box{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;font-size:13px}
+.modal .err{color:var(--bad);font-size:13px;margin:4px 0}.modal .bt{background:var(--gold);color:#0B0E11;border-color:var(--gold);font-weight:600}
+.modal select{width:100%;margin:6px 0}.modal label.ck{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px}
 .zero{color:var(--faint)!important}
 @media(max-width:700px){.hero{grid-column:auto}.hero b{font-size:32px!important}}.kpi b{display:block;font:500 28px/1.15 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .kpi b small{font-size:14px;color:var(--muted);font-weight:400}.kpi span{display:block;color:var(--muted);font-size:12px;margin-top:8px}
@@ -139,6 +149,7 @@ small{color:var(--muted)}
 <a href="/" style="margin-top:14px"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/></svg><div>All views</div></a></nav>
 </aside>
 <div class="wrap"><main>{% block content %}{% endblock %}</main></div></div>
+<div class="mback" id="mb"><div class="modal" id="md"></div></div>
 <script>
 (function(){var p=location.pathname.replace(/\/$/,"")||"/";document.querySelectorAll("#nav a").forEach(function(a){var h=a.getAttribute("href");if(h===p||(h!=="/"&&p.indexOf(h.split("/").slice(0,2).join("/"))===0))a.classList.add("on")});
 
@@ -177,6 +188,33 @@ if(window.matchMedia&&matchMedia("(hover:hover) and (prefers-reduced-motion:no-p
 c.addEventListener("mousemove",function(e){var r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
 c.style.transform="perspective(900px) rotateX("+Math.round((0.5-y)*10)+"deg) rotateY("+Math.round((x-0.5)*10)+"deg) translateY(-4px)";c.style.setProperty("--mx",Math.round(x*100)+"%");c.style.setProperty("--my",Math.round(y*100)+"%")});
 c.addEventListener("mouseleave",function(){c.style.transform=""})})}
+
+(function(){var mb=document.getElementById("mb"),md=document.getElementById("md");if(!mb)return;
+function esc(x){var d=document.createElement("div");d.textContent=x==null?"":x;return d.innerHTML}
+function close(){mb.classList.remove("on");md.innerHTML=""}
+function post(u,b){return fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json()})}
+function done(msg,ok){md.innerHTML="<h3>"+(ok?"Done":"Not done")+"</h3><div class='box'>"+esc(msg)+"</div><div class='row2'><button type='button' id='mr'>Close and refresh</button></div>";document.getElementById("mr").onclick=function(){location.reload()}}
+mb.addEventListener("click",function(e){if(e.target===mb)close()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close()});
+document.addEventListener("click",function(e){var o=e.target.closest(".ovr"),f=e.target.closest(".flag");
+if(o){var cid=+o.dataset.cid,tk=o.dataset.t;mb.classList.add("on");
+md.innerHTML="<h3>Change "+esc(tk)+" from SKIP to BUY</h3><div class='muted'>Why should this stock be bought instead of skipped? The system will then check the safety rules.</div><textarea id='rs' placeholder='Your reason'></textarea><div class='err' id='er'></div><div class='row2'><button type='button' id='cx'>Cancel</button><button type='button' class='bt' id='ck'>Check the rules</button></div>";
+document.getElementById("cx").onclick=close;
+document.getElementById("ck").onclick=function(){var r=document.getElementById("rs").value.trim(),er=document.getElementById("er");if(r.length<8){er.textContent="Write a reason first (at least 8 characters).";return}
+this.disabled=true;this.textContent="Checking...";er.textContent="";
+post("/api/feedback/check",{candidate_id:cid,reason:r}).then(function(d){
+if(!d.ok){md.querySelector("#ck").disabled=false;md.querySelector("#ck").textContent="Check the rules";er.textContent=d.error||"Error";return}
+if(d.blocked){done("Cannot buy "+tk+": "+d.code+" - "+d.detail+". Your reason is saved as feedback.",false);return}
+md.innerHTML="<h3>Buy "+esc(tk)+" now?</h3><div class='box'>"+d.shares+" shares at about $"+d.price+" = $"+Math.round(d.cost).toLocaleString()+" ("+d.pct+"% of the portfolio)<br>Stop "+d.stop+" &middot; target "+d.target+"<br><span class='muted'>"+(d.market_open?"The market is open: the order is placed now.":"The market is closed: the buy is queued for the next open.")+"</span></div><div class='muted'>Your reason: "+esc(r)+"</div><div class='row2'><button type='button' id='no'>No, do not buy</button><button type='button' class='bt' id='yes'>Yes, buy</button></div>";
+function dec(b){md.querySelectorAll("button").forEach(function(x){x.disabled=true});post("/api/feedback/decide",{feedback_id:d.feedback_id,buy:b}).then(function(x){done(x.ok?x.message:x.error,x.ok&&(x.status==="BOUGHT"||x.status==="QUEUED"||x.status==="DECLINED"))}).catch(function(){done("Request failed. Try again.",false)})}
+document.getElementById("no").onclick=function(){dec(false)};document.getElementById("yes").onclick=function(){dec(true)}
+}).catch(function(){done("Request failed. Try again.",false)})}}
+if(f){var tid=+f.dataset.tid,tk2=f.dataset.t,st=f.dataset.st;mb.classList.add("on");
+md.innerHTML="<h3>"+esc(tk2)+" should not have been bought</h3><div class='muted'>Tell the system what went wrong. It will use this as a lesson on similar news.</div><textarea id='rs' placeholder='Why should this not have been bought?'></textarea><select id='cat'><option value=''>Category (optional)</option><option>Stale news</option><option>Not material enough</option><option>Already priced in</option><option>Weak or unreliable source</option><option>Wrong company or event</option><option>Other</option></select>"+((st==='OPEN'||st==='QUEUED')?"<label class='ck'><input type='checkbox' id='sl'> Also "+(st==='QUEUED'?"cancel the queued buy":"sell now (market hours only)")+"</label>":"")+"<div class='err' id='er'></div><div class='row2'><button type='button' id='cx'>Cancel</button><button type='button' class='bt' id='sb'>Submit feedback</button></div>";
+document.getElementById("cx").onclick=close;
+document.getElementById("sb").onclick=function(){var r=document.getElementById("rs").value.trim(),er=document.getElementById("er");if(r.length<8){er.textContent="Write a reason first (at least 8 characters).";return}
+this.disabled=true;var sl=document.getElementById("sl");post("/api/feedback/flag",{trade_id:tid,reason:r,category:document.getElementById("cat").value,sell_now:!!(sl&&sl.checked)}).then(function(x){done(x.ok?x.message:x.error,x.ok)}).catch(function(){done("Request failed. Try again.",false)})}}
+});})();
 function val(td){var t=td.textContent.trim().replace(/[$,%\s]/g,"");var n=parseFloat(t);return isNaN(n)?td.textContent.trim().toLowerCase():n}
 document.querySelectorAll(".tw table").forEach(function(tb){var hs=tb.querySelectorAll("tr:first-child th");if(!hs.length)return;
 hs.forEach(function(th,i){th.classList.add("s");th.addEventListener("click",function(){var asc=!th.classList.contains("asc");

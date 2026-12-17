@@ -53,6 +53,37 @@ def run(job: str = Query(...), force: int = 0, x_cron_secret: str = Header(defau
         return JSONResponse({"job": job, "status": "error", "error": f"{type(e).__name__}: {e}"[:400]}, status_code=500)
 
 
+def _fb_call(fn, *args):
+    from storage.db import session
+    _db()
+    try:
+        with session() as s:
+            return JSONResponse(fn(s, *args))
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": f"Something went wrong: {type(e).__name__}: {e}"[:300]}, status_code=200)
+
+
+@app.post("/api/feedback/check")
+async def fb_check(request: Request):
+    from core import feedback
+    b = await request.json()
+    return _fb_call(feedback.check_override, int(b.get("candidate_id", 0)), str(b.get("reason", "")))
+
+
+@app.post("/api/feedback/decide")
+async def fb_decide(request: Request):
+    from core import feedback
+    b = await request.json()
+    return _fb_call(feedback.decide_override, int(b.get("feedback_id", 0)), bool(b.get("buy")))
+
+
+@app.post("/api/feedback/flag")
+async def fb_flag(request: Request):
+    from core import feedback
+    b = await request.json()
+    return _fb_call(feedback.flag_trade, int(b.get("trade_id", 0)), str(b.get("reason", "")), str(b.get("category", "")), bool(b.get("sell_now")))
+
+
 def _page(request: Request, name: str, **ctx):
     ctx.update(request=request, paper_banner="PAPER TRADING PILOT — no real money")
     return templates.TemplateResponse(request, name, ctx)

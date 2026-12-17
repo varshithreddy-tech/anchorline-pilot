@@ -10,7 +10,7 @@ from core import config, settings as settings_store
 from core.config import env
 from mail.report import CAVEAT, START_EQUITY, cost_for_day, perf
 from storage.db import kv_get, session
-from storage.models import Candidate, EmailMsg, LLMCall, NewsItem, Report, RunLog, Setting, Snapshot, Source, Trade, TrustChange, LLMFailure, now
+from storage.models import Candidate, EmailMsg, LLMCall, NewsItem, Report, RunLog, Setting, Snapshot, Source, Trade, TrustChange, LLMFailure, now, Feedback
 
 
 def svg_chart(series: list[tuple[str, list[tuple[float, float]]]], w=720, h=260) -> str:
@@ -113,6 +113,7 @@ def karthik():
                      for k, v in sorted(costs.items(), reverse=True)]
         done = s.query(Trade).filter(Trade.status == "CLOSED").count()
         return dict(
+            feedback=s.execute(select(Feedback).order_by(Feedback.created_at.desc()).limit(50)).scalars().all(),
             pf=portfolio(s), px=_prices(s), chart=svg_chart([("Portfolio", eq), ("SPY", sp)]), trades=trades,
             open_trades=[t for t in trades if t.status in ("OPEN", "CLOSING", "SUBMITTED", "QUEUED")],
             sources=src, settings_history=settings_store.history(s), cur=cur, ver=ver,

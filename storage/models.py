@@ -215,3 +215,28 @@ class KV(Base):
     key: Mapped[str] = mapped_column(String(100), primary_key=True)
     value: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Feedback(Base):
+    """Manager feedback: an override of a skipped item to BUY, or a complaint that a bought stock should not have been bought."""
+    __tablename__ = "feedback"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))            # OVERRIDE_BUY | SHOULD_NOT_BUY
+    status: Mapped[str] = mapped_column(String(20), default="PENDING")  # PENDING BOUGHT QUEUED DECLINED BLOCKED RECORDED SOLD
+    candidate_id: Mapped[int | None] = mapped_column(ForeignKey("candidates.id"), nullable=True)
+    trade_id: Mapped[int | None] = mapped_column(ForeignKey("trades.id"), nullable=True)
+    news_item_id: Mapped[int | None] = mapped_column(ForeignKey("news_items.id"), nullable=True)
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
+    ticker: Mapped[str] = mapped_column(String(12), default="")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(40), default="")
+    original_decision: Mapped[str] = mapped_column(String(40), default="")
+    original_detail: Mapped[str] = mapped_column(Text, default="")
+    plan: Mapped[dict] = mapped_column(JSON, default=dict)
+    result: Mapped[str] = mapped_column(Text, default="")
+    outcome_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    candidate = relationship("Candidate")
+    trade = relationship("Trade")
+    source = relationship("Source")
