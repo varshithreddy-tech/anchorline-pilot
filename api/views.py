@@ -63,9 +63,10 @@ def curves(s):
     if not snaps:
         return [], []
     e0 = snaps[0].equity
-    spy0 = next((x.spy for x in snaps if x.spy), None)
+    from mail.report import spy_baseline
+    open_ts, spy0 = spy_baseline(s, snaps)
     eq = [(x.at.timestamp(), x.equity / e0 * 100) for x in snaps]
-    sp = [(x.at.timestamp(), x.spy / spy0 * 100) for x in snaps if x.spy and spy0]
+    sp = [(x.at.timestamp(), x.spy / spy0 * 100) for x in snaps if x.spy and spy0 and x.at.timestamp() >= open_ts]
     return eq, sp
 
 

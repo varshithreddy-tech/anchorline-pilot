@@ -21,11 +21,38 @@ def cost_for_day(s, day: str) -> dict:
                 llm=round(llm, 4), hosting=config.HOSTING_COST_PER_DAY, total=round(llm + config.HOSTING_COST_PER_DAY, 4))
 
 
+def spy_baseline(s, snaps):
+    """(open_ts, spy_price) = SPY at the market open of the first snapshot's day. The pre-open run reads a stale pre-market print,
+    so the benchmark starts at the official open instead. Cached in kv; falls back to the first snapshot if data is unavailable."""
+    from storage.db import kv_get, kv_set
+    day = str(snaps[0].day)
+    c = kv_get(s, "spy_baseline")
+    if c and c.get("day") == day:
+        return c["open_ts"], c["price"]
+    try:
+        from datetime import date as _d, datetime as _dt
+        from zoneinfo import ZoneInfo
+        from broker import alpaca_client as ac, market_data as md
+        d = _d.fromisoformat(day)
+        cal = ac.get_calendar(d, d)
+        open_ts = cal[0].open.replace(tzinfo=ZoneInfo("America/New_York")).timestamp()
+        bar = next((b for b in md.daily_bars("SPY", 10) if b.timestamp.astimezone(ZoneInfo("America/New_York")).date() == d), None)
+        if bar is not None:
+            kv_set(s, "spy_baseline", {"day": day, "open_ts": open_ts, "price": float(bar.open)})
+            return open_ts, float(bar.open)
+        after = next((x for x in snaps if x.spy and x.at.timestamp() >= open_ts), None)
+        if after:
+            return open_ts, after.spy
+    except Exception:  # noqa: BLE001
+        pass
+    return snaps[0].at.timestamp(), snaps[0].spy
+
+
 def perf(s):
     snaps = s.execute(select(Snapshot).order_by(Snapshot.at)).scalars().all()
     if not snaps:
         return START_EQUITY, None
-    return snaps[0].equity, snaps[0].spy
+    return snaps[0].equity, spy_baseline(s, snaps)[1]
 
 
 def build(s, ctx, equity: float, cash: float, spy_now: float | None, positions: dict, ver: int, cur: dict) -> tuple[str, str]:
