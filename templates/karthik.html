@@ -2,7 +2,6 @@
 {% from "_macros.html" import tradetable, panel %}
 {% from "_macros.html" import chartbox %}
 <h1>Karthik — full picture</h1>
-<div class="warn">{{ caveat }}</div>
 {% if failing %}<div class="warn" style="margin-top:8px"><b>Sources currently failing:</b> {% for f in failing %}{{ f.key }} ({{ f.last_error[:90] }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
 <div class="grid">
 <div class="card kpi c-gold hero" data-open="p-open"><b>{{ pf.equity|money }}</b><span>Equity (cash {{ pf.cash|money }})</span></div>
@@ -44,7 +43,7 @@
 <h2>Cost of running, per day</h2><div class="tw"><table><tr><th>Day</th><th>AI calls</th><th>Tokens in</th><th>Tokens out</th><th>AI cost</th><th>Hosting</th><th>Total</th></tr>
 {% for c in costs %}<tr><td>{{ c.day }}</td><td>{{ c.calls }}</td><td>{{ c.tin }}</td><td>{{ c.tout }}</td><td>${{ '%.4f'|format(c.llm) }}</td><td>${{ '%.2f'|format(c.hosting) }}</td><td>${{ '%.4f'|format(c.total) }}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">No AI calls yet.</td></tr>{% endfor %}</table></div>
-<h2>Sent reports</h2>{% for r in reports %}<details class="card"><summary>{{ r.subject }} — to {{ r.to }} — {{ 'sent' if r.sent else 'NOT SENT ' + r.error }}</summary><pre>{{ r.body.replace('PAPER TRADING PILOT — no real money', '').lstrip() }}</pre></details>
+<h2>Sent reports</h2>{% for r in reports %}<details class="card"><summary>{{ r.subject }} — to {{ r.to }} — {{ 'sent' if r.sent else 'NOT SENT ' + r.error }}</summary><pre>{{ r.body.replace('PAPER TRADING PILOT — no real money', '').replace('Caveat: paper fills assume stops fill at the stop price; in real markets overnight gaps can make losses larger.', '').strip() }}</pre></details>
 {% else %}<p class="muted">No reports yet.</p>{% endfor %}
 <h2>Run log</h2><div class="tw"><table><tr><th>Started</th><th>Job</th><th>Status</th><th>Detail</th></tr>
 {% for r in runs %}<tr><td>{{ r.started_at|dt }}</td><td>{{ r.job }}</td><td>{{ r.status }}</td><td class="muted" style="font-size:12px">{{ r.detail|tojson|truncate(260) }}</td></tr>{% endfor %}</table></div>
