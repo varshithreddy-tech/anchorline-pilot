@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Karthik — Anchorline pilot{% endblock %}{% block content %}
-{% from "_macros.html" import tradetable, panel %}
+{% from "_macros.html" import tradetable, panel, pagehead %}
 {% from "_macros.html" import chartbox %}
-<h1>Karthik — full picture</h1>
+{{ pagehead("Karthik — full picture", "Trades, sources, rules, emails and costs", "#C9A961", "manager") }}
 {% if failing %}<div class="warn" style="margin-top:8px"><b>Sources currently failing:</b> {% for f in failing %}{{ f.key }} ({{ f.last_error[:90] }}){% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
 <div class="grid">
 <div class="card kpi c-gold hero" data-open="p-open"><b>{{ pf.equity|money }}</b><span>Equity (cash {{ pf.cash|money }})</span></div>

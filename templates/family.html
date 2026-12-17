@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}{{ fam.name }} — Anchorline pilot{% endblock %}{% block content %}
-{% from "_macros.html" import tradetable, panel %}
+{% from "_macros.html" import tradetable, panel, pagehead %}
 {% from "_macros.html" import chartbox %}
-<h1>{{ fam.name }}</h1>
+{{ pagehead(fam.name, "Your share of the portfolio", "#2DD4BF", "client") }}
 <div class="grid">
 <div class="card kpi c-blue" data-open="p-stake"><b>{{ stake }}%</b><span>Share of the portfolio</span></div>
 <div class="card kpi c-gold hero" data-open="p-value"><b>{{ value|money }}</b><span>Current value of your share</span></div>

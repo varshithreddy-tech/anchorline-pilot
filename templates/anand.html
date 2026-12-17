@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}Mr Anand — Anchorline pilot{% endblock %}{% block content %}
-{% from "_macros.html" import tradetable, panel %}
-<h1>Overall summary</h1>
+{% from "_macros.html" import tradetable, panel, pagehead %}
+{{ pagehead("Overall summary", "Value, return against SPY and win rate", "#4DA3FF", "overview") }}
 <div class="grid">
 <div class="card kpi c-gold hero" data-open="p-value"><b>{{ pf.equity|money }}</b><span>Portfolio value (start $100,000)</span></div>
 <div class="card kpi" data-open="p-ret"><b class="{{ 'good' if pf.ret>=0 else 'bad' }}">{{ pf.ret|pct }}</b><span>Return since start</span></div>
